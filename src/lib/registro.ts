@@ -12,12 +12,22 @@ export function mascararTexto(texto: string): string {
   return mascararEmail(texto.replace(CPF, '$1***.***.***-**'));
 }
 
-/** Aplica a máscara em todo texto dentro de objetos e listas; números e outros valores passam como estão. */
+// Nomes de campo que nunca vão ao log com valor, de qualquer tipo. A comparação ignora maiúsculas, sublinhado e hífen.
+const CAMPOS_SENSIVEIS = ['cpf', 'cnpj', 'email', 'telefone', 'token', 'senha', 'authorization'];
+const campoSensivel = (chave: string): boolean => {
+  const normal = chave.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return CAMPOS_SENSIVEIS.some((nome) => normal.includes(nome));
+};
+
+/**
+ * Aplica a máscara em objetos e listas: campo com nome sensível vira `***` (qualquer tipo de valor, até objeto inteiro);
+ * nos outros campos, todo texto passa pela máscara de CPF e e-mail e os números ficam como estão.
+ */
 export function mascararDados(valor: unknown): unknown {
   if (typeof valor === 'string') return mascararTexto(valor);
   if (Array.isArray(valor)) return valor.map(mascararDados);
   if (valor !== null && typeof valor === 'object') {
-    return Object.fromEntries(Object.entries(valor).map(([chave, v]) => [chave, mascararDados(v)]));
+    return Object.fromEntries(Object.entries(valor).map(([chave, v]) => [chave, campoSensivel(chave) ? '***' : mascararDados(v)]));
   }
   return valor;
 }

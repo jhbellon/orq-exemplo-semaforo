@@ -25,11 +25,34 @@ describe('registro: máscara de CPF e e-mail', () => {
     const entrada = { evento: 'x', pagador: { email: 'ana@example.com', cpf: '123.456.789-00' }, itens: ['bob@example.net'], valor: 1000, ok: true, nada: null };
     expect(mascararDados(entrada)).toEqual({
       evento: 'x',
-      pagador: { email: 'a***@example.com', cpf: '***.***.***-**' },
+      pagador: { email: '***', cpf: '***' },
       itens: ['b***@example.net'],
       valor: 1000,
       ok: true,
       nada: null,
     });
+  });
+
+  it('mascara pelo nome do campo, qualquer que seja o tipo do valor (número inclusive)', () => {
+    expect(mascararDados({ cpf: 12345678900, cnpj: 12345678000199, telefone: 11987654321 })).toEqual({ cpf: '***', cnpj: '***', telefone: '***' });
+  });
+
+  it('mascara campo sensível dentro de objetos aninhados e de listas', () => {
+    const entrada = { a: { b: { cpf: 12345678900 } }, lista: [{ senha: 'abc' }, { ok: 1 }], nada: { token: null } };
+    expect(mascararDados(entrada)).toEqual({ a: { b: { cpf: '***' } }, lista: [{ senha: '***' }, { ok: 1 }], nada: { token: '***' } });
+  });
+
+  it('reconhece variações de maiúsculas, sublinhado e hífen no nome do campo', () => {
+    const entrada = { CPF: 1, Cpf_Pagador: 2, 'e-mail': 'x', E_Mail: 'y', emailCliente: 'z', Authorization: 'Bearer abc', access_token: 't', SENHA: 's', senha_usuario: 'u', Telefone: 3, CNPJ: 4 };
+    const saida = mascararDados(entrada) as Record<string, unknown>;
+    for (const chave of Object.keys(entrada)) expect(saida[chave]).toBe('***');
+  });
+
+  it('esconde o valor inteiro do campo sensível, mesmo que ele seja um objeto', () => {
+    expect(mascararDados({ authorization: { esquema: 'Bearer', valor: 'segredo-longo' } })).toEqual({ authorization: '***' });
+  });
+
+  it('não mexe em campos comuns com número', () => {
+    expect(mascararDados({ valor: 1000, pedidoId: 'abc', eventoId: 'evt_1', codigo: '42501' })).toEqual({ valor: 1000, pedidoId: 'abc', eventoId: 'evt_1', codigo: '42501' });
   });
 });

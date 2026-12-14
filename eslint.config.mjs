@@ -8,7 +8,7 @@ const eslintConfig = defineConfig([
   {
     // Acesso ao banco só no servidor, dentro de src/domains/*/dal.ts (regra do AGENTS.md do kit).
     files: ['src/**/*.{ts,tsx}'],
-    ignores: ['src/domains/**'],
+    ignores: ['src/domains/*/dal.ts', '**/*.test.ts'],
     rules: {
       'no-restricted-imports': ['error', { paths: [
         { name: 'pg', message: 'Acesso ao banco só em src/domains/*/dal.ts.' },

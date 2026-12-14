@@ -19,7 +19,8 @@ create table public.membros (
 create table public.pedidos (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references public.organizacoes (id) on delete cascade,
-  valor_centavos bigint not null check (valor_centavos >= 0),
+  -- Teto: maior inteiro seguro do JavaScript (2^53 - 1), para a tela nunca perder precisão ao converter.
+  valor_centavos bigint not null check (valor_centavos >= 0 and valor_centavos <= 9007199254740991),
   descricao text not null,
   pago_em timestamptz,
   pagamentos_registrados integer not null default 0
@@ -44,7 +45,11 @@ alter table public.eventos_pagamento enable row level security;
 revoke all on public.organizacoes, public.membros, public.pedidos, public.eventos_pagamento from anon, authenticated;
 grant select on public.organizacoes to authenticated;
 grant select, update (papel), delete on public.membros to authenticated;
-grant select, insert, update, delete on public.pedidos to authenticated;
+-- Pedidos: o app logado só escreve colunas de negócio. `id`, `pago_em` e `pagamentos_registrados` ficam de fora (só o servidor,
+-- pelo aviso do Asaas, marca pagamento), e `tenant_id` só entra no insert: nenhum pedido muda de organização.
+grant select, delete on public.pedidos to authenticated;
+grant insert (tenant_id, valor_centavos, descricao) on public.pedidos to authenticated;
+grant update (valor_centavos, descricao) on public.pedidos to authenticated;
 -- eventos_pagamento: nenhum grant para anon nem authenticated. Só o servidor do app grava (aviso do Asaas).
 
 -- Auxiliar das políticas: papel do usuário logado numa organização. É SECURITY DEFINER porque a política de `membros`
@@ -87,24 +92,30 @@ create policy pedidos_apagar on public.pedidos for delete to authenticated
   using (private.papel_do_usuario(tenant_id) = 'dono');
 
 -- Anexos: bucket privado; a primeira pasta do caminho é o id da organização. Quem é membro lê e sobe; só o dono troca e apaga.
+-- O caminho não pode ter segmento `.` ou `..` (A/../B/x.pdf passaria na comparação da primeira pasta) nem ficar sem pasta.
 insert into storage.buckets (id, name, public) values ('anexos', 'anexos', false) on conflict (id) do nothing;
 
 create policy anexos_ler on storage.objects for select to authenticated
   using (bucket_id = 'anexos' and exists (
     select 1 from public.membros m
-    where m.usuario_id = (select auth.uid()) and m.tenant_id::text = (storage.foldername(name))[1]));
+    where m.usuario_id = (select auth.uid()) and m.tenant_id::text = (storage.foldername(name))[1])
+    and (storage.foldername(name))[1] is not null and name !~ '(^|/)\.{1,2}(/|$)');
 create policy anexos_subir on storage.objects for insert to authenticated
   with check (bucket_id = 'anexos' and exists (
     select 1 from public.membros m
-    where m.usuario_id = (select auth.uid()) and m.tenant_id::text = (storage.foldername(name))[1]));
+    where m.usuario_id = (select auth.uid()) and m.tenant_id::text = (storage.foldername(name))[1])
+    and (storage.foldername(name))[1] is not null and name !~ '(^|/)\.{1,2}(/|$)');
 create policy anexos_trocar on storage.objects for update to authenticated
   using (bucket_id = 'anexos' and exists (
     select 1 from public.membros m
-    where m.usuario_id = (select auth.uid()) and m.papel = 'dono' and m.tenant_id::text = (storage.foldername(name))[1]))
+    where m.usuario_id = (select auth.uid()) and m.papel = 'dono' and m.tenant_id::text = (storage.foldername(name))[1])
+    and (storage.foldername(name))[1] is not null and name !~ '(^|/)\.{1,2}(/|$)')
   with check (bucket_id = 'anexos' and exists (
     select 1 from public.membros m
-    where m.usuario_id = (select auth.uid()) and m.papel = 'dono' and m.tenant_id::text = (storage.foldername(name))[1]));
+    where m.usuario_id = (select auth.uid()) and m.papel = 'dono' and m.tenant_id::text = (storage.foldername(name))[1])
+    and (storage.foldername(name))[1] is not null and name !~ '(^|/)\.{1,2}(/|$)');
 create policy anexos_apagar on storage.objects for delete to authenticated
   using (bucket_id = 'anexos' and exists (
     select 1 from public.membros m
-    where m.usuario_id = (select auth.uid()) and m.papel = 'dono' and m.tenant_id::text = (storage.foldername(name))[1]));
+    where m.usuario_id = (select auth.uid()) and m.papel = 'dono' and m.tenant_id::text = (storage.foldername(name))[1])
+    and (storage.foldername(name))[1] is not null and name !~ '(^|/)\.{1,2}(/|$)');

@@ -36,7 +36,7 @@ describe('aviso de pagamento simultâneo (com banco)', () => {
   it('cinco chamadas ao mesmo tempo com o mesmo evento: uma linha em eventos_pagamento e o pedido pago uma única vez', async () => {
     const pedidoId = await criarPedido(1000);
     const eventoId = `evt_${randomUUID()}`;
-    const aviso = { eventoId, tipo: 'PAYMENT_RECEIVED', pedidoId };
+    const aviso = { eventoId, tipo: 'PAYMENT_RECEIVED', pedidoId, valorCentavos: 1000 };
     const resultados = await Promise.all(Array.from({ length: 5 }, () => registrarPagamentoCom(pool, aviso)));
 
     expect(resultados.filter((r) => r.processado)).toHaveLength(1);
@@ -48,16 +48,46 @@ describe('aviso de pagamento simultâneo (com banco)', () => {
 
   it('o mesmo evento chegando de novo depois não muda nada', async () => {
     const pedidoId = await criarPedido(2500);
-    const aviso = { eventoId: `evt_${randomUUID()}`, tipo: 'PAYMENT_RECEIVED', pedidoId };
+    const aviso = { eventoId: `evt_${randomUUID()}`, tipo: 'PAYMENT_RECEIVED', pedidoId, valorCentavos: 2500 };
     expect((await registrarPagamentoCom(pool, aviso)).processado).toBe(true);
     expect((await registrarPagamentoCom(pool, aviso)).processado).toBe(false);
     expect((await efeitos(pedidoId, aviso.eventoId)).registrados).toBe(1);
   }, 60_000);
 
   it('evento de pedido que não existe não grava nada e não marca ninguém', async () => {
-    const aviso = { eventoId: `evt_${randomUUID()}`, tipo: 'PAYMENT_RECEIVED', pedidoId: randomUUID() };
+    const aviso = { eventoId: `evt_${randomUUID()}`, tipo: 'PAYMENT_RECEIVED', pedidoId: randomUUID(), valorCentavos: 100 };
     expect((await registrarPagamentoCom(pool, aviso)).processado).toBe(false);
     const r = await pool.query('select count(*)::int as n from public.eventos_pagamento where evento_id = $1', [aviso.eventoId]);
     expect(r.rows[0].n).toBe(0);
+  }, 60_000);
+
+  it('valor certo paga o pedido uma vez; repetir o mesmo evento informa "repetido"', async () => {
+    const pedidoId = await criarPedido(1990);
+    const aviso = { eventoId: `evt_${randomUUID()}`, tipo: 'PAYMENT_RECEIVED', pedidoId, valorCentavos: 1990 };
+    expect(await registrarPagamentoCom(pool, aviso)).toEqual({ processado: true });
+    expect(await registrarPagamentoCom(pool, aviso)).toEqual({ processado: false, motivo: 'repetido' });
+    expect((await efeitos(pedidoId, aviso.eventoId)).registrados).toBe(1);
+  }, 60_000);
+
+  it('valor errado não paga o pedido e não grava o evento', async () => {
+    const pedidoId = await criarPedido(1000);
+    for (const valorCentavos of [999, 1001, 0, 100000]) {
+      const aviso = { eventoId: `evt_${randomUUID()}`, tipo: 'PAYMENT_RECEIVED', pedidoId, valorCentavos };
+      expect(await registrarPagamentoCom(pool, aviso)).toEqual({ processado: false, motivo: 'nao_confere' });
+      const e = await efeitos(pedidoId, aviso.eventoId);
+      expect(e).toEqual({ eventos: 0, pagoEm: null, registrados: 0 });
+    }
+  }, 60_000);
+
+  it('aviso com a referência de um pedido de outra organização e valor que não é o dele não paga esse pedido', async () => {
+    const outra = await pool.query('insert into public.organizacoes (nome) values ($1) returning id', ['Outra organizacao do teste']);
+    try {
+      const pedidoB = await pool.query('insert into public.pedidos (tenant_id, valor_centavos, descricao) values ($1, 7777, $2) returning id', [outra.rows[0].id, 'Pedido de B']);
+      const aviso = { eventoId: `evt_${randomUUID()}`, tipo: 'PAYMENT_RECEIVED', pedidoId: pedidoB.rows[0].id as string, valorCentavos: 1000 };
+      expect((await registrarPagamentoCom(pool, aviso)).processado).toBe(false);
+      expect((await efeitos(pedidoB.rows[0].id as string, aviso.eventoId)).registrados).toBe(0);
+    } finally {
+      await pool.query('delete from public.organizacoes where id = $1', [outra.rows[0].id]);
+    }
   }, 60_000);
 });

@@ -5,16 +5,24 @@ import { tokensIguais } from '@/lib/token';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EVENTO_QUE_PAGA = 'PAYMENT_RECEIVED';
 
-type Aviso = { eventoId: string; tipo: string; pedidoId: string };
+type Aviso = { eventoId: string; tipo: string; pedidoId: string; valorReais: number };
 
-/** Lê o corpo do aviso do Asaas e devolve só o que o app usa; formato torto vira null. */
+/** Lê o corpo do aviso do Asaas e devolve só o que o app usa; formato torto (inclusive valor que não é número) vira null. */
 function lerAviso(corpo: unknown): Aviso | null {
   if (typeof corpo !== 'object' || corpo === null) return null;
-  const { id, event, payment } = corpo as { id?: unknown; event?: unknown; payment?: { externalReference?: unknown } | null };
+  const { id, event, payment } = corpo as { id?: unknown; event?: unknown; payment?: { externalReference?: unknown; value?: unknown } | null };
   const referencia = payment?.externalReference;
+  const valor = payment?.value;
   if (typeof id !== 'string' || id === '' || typeof event !== 'string' || event === '') return null;
   if (typeof referencia !== 'string' || !UUID.test(referencia)) return null;
-  return { eventoId: id, tipo: event, pedidoId: referencia };
+  if (typeof valor !== 'number' || !Number.isFinite(valor)) return null;
+  return { eventoId: id, tipo: event, pedidoId: referencia, valorReais: valor };
+}
+
+/** Só o código do erro do banco (texto curto); a mensagem pode trazer endereço, usuário ou senha e nunca vai ao log. */
+function codigoDoErro(erro: unknown): string {
+  const codigo = typeof erro === 'object' && erro !== null ? (erro as { code?: unknown }).code : undefined;
+  return typeof codigo === 'string' && /^[A-Za-z0-9_]{1,20}$/.test(codigo) ? codigo : 'desconhecido';
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -31,11 +39,17 @@ export async function POST(request: Request): Promise<Response> {
   const aviso = lerAviso(corpo);
   if (!aviso) return Response.json({ ok: false }, { status: 400 });
   if (aviso.tipo !== EVENTO_QUE_PAGA) return Response.json({ ok: true, processado: false });
+  const valorCentavos = Math.round(aviso.valorReais * 100);
+  if (!Number.isSafeInteger(valorCentavos) || valorCentavos < 0) {
+    registrar('aviso', 'valor não confere', { eventoId: aviso.eventoId });
+    return Response.json({ ok: true, processado: false });
+  }
   try {
-    const { processado } = await registrarPagamento(aviso);
-    return Response.json({ ok: true, processado });
+    const resultado = await registrarPagamento({ eventoId: aviso.eventoId, tipo: aviso.tipo, pedidoId: aviso.pedidoId, valorCentavos });
+    if (!resultado.processado && resultado.motivo === 'nao_confere') registrar('aviso', 'valor não confere', { eventoId: aviso.eventoId });
+    return Response.json({ ok: true, processado: resultado.processado });
   } catch (erro) {
-    registrar('erro', 'falha ao registrar o aviso de pagamento', { eventoId: aviso.eventoId, erro: erro instanceof Error ? erro.message : 'desconhecido' });
+    registrar('erro', 'falha ao registrar o aviso de pagamento', { eventoId: aviso.eventoId, codigo: codigoDoErro(erro) });
     return Response.json({ ok: false }, { status: 500 });
   }
 }

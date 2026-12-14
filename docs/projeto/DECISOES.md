@@ -12,6 +12,13 @@
 | D06 | 2026-12-14 | `vitest.config.mts` só inclui `tests/isolamento` e `tests/banco` quando o caminho aparece na linha de comando (perfil `ci-banco`); `npm test` roda só o que dispensa banco | O comando do semáforo `testes` roda tudo sem banco | Construtor | vigente |
 | D07 | 2026-12-14 | Exceção de licença: LGPL-3.0 aceita só nos pacotes `@img/sharp-*` do primeiro nível de `node_modules` (binários da libvips que o Next puxa sozinho); GPL, AGPL, SSPL e qualquer outro LGPL continuam proibidos | A prova `licencas` reprovava todo app Next; a LGPL pesa só se a biblioteca for alterada ou ligada de forma própria, e aqui ela vem pronta dentro do Next | Dono (14/12/2026) | vigente |
 | D08 | 2026-12-14 | Sem fonte do Google (`next/font`), sem imagens de exemplo; `next.config.ts` mantém `cacheComponents` e `partialPrefetching` do `create-next-app` | Build sem rede para fontes; a tela dinâmica fica dentro de `Suspense` | Construtor | vigente |
+| D09 | 2026-12-14 | O app logado (`authenticated`) só escreve colunas de negócio em `pedidos`: `insert (tenant_id, valor_centavos, descricao)` e `update (valor_centavos, descricao)`. `pago_em`, `pagamentos_registrados`, `id` e `tenant_id` (depois de criado) só o servidor muda | Membro não pode forjar pagamento nem mover pedido para outra organização | Condutor (correção 1 da Tarefa 8) | vigente |
+| D10 | 2026-12-14 | O aviso do Asaas exige `payment.value` (reais, número) e só paga o pedido se `round(value * 100)` for igual a `valor_centavos`. Valor ausente ou não numérico: 400. Valor negativo, grande demais ou diferente: 200, `processado: false`, evento não gravado, log "valor não confere" com o `eventoId` | O app não cria cobranças, então ainda não há como ligar a cobrança ao pedido; o valor é a conferência possível agora | Condutor (correção 1 da Tarefa 8) | vigente, com limite conhecido (abaixo) |
+| D11 | 2026-12-14 | `valor_centavos` com teto de 9007199254740991 (maior inteiro seguro do JavaScript); caminho de anexo sem segmento `.`/`..` e com pasta obrigatória; máscara do log por nome de campo (cpf, cnpj, email, telefone, token, senha, authorization); a rota do aviso registra só o código do erro do banco | Achados 6, 7 e 8 do Astra | Condutor (correção 1 da Tarefa 8) | vigente |
+
+## Limite conhecido do aviso de pagamento (D10)
+
+A vinculação cobrança → pedido → organização fica para quando o app criar cobranças: o id da cobrança (`payment.id`) deverá ser gravado no pedido ao criar a cobrança, e o aviso passará a exigir que o id da cobrança do aviso seja o gravado naquele pedido. Até lá, quem tem o token do webhook e conhece o id e o valor de um pedido consegue marcá-lo como pago (o token é secreto e só o Asaas o tem).
 
 ## Versões escolhidas (14/12/2026)
 
@@ -50,6 +57,8 @@ Da lista "Conferir na Tarefa 8" do `tests/isolamento/LEIA-ME.md`. Resolvido no P
 - `DATABASE_URL` do teste do aviso: o teste usa `DB_URL` do `supabase status`; o app em produção precisa da própria `DATABASE_URL`.
 - `npm audit` e `gitleaks` (perfil `ci-app`), abertos até rodar no GitHub.
 - Tempo real do Actions (estimativa do guia: 15 a 25 minutos por rodada).
+- Correção 1 da Tarefa 8, só provada no Postgres real descartável (sem Supabase): os grants por coluna de `pedidos`, o teto de `valor_centavos` e as políticas de `storage.objects` com o caminho (`tests/banco/permissoes.test.ts`). No Supabase real, conferir: `set local role authenticated` a partir do papel `postgres`, `insert` direto em `storage.objects` (sem passar pela API do Storage) e `auth.uid()` lendo `request.jwt.claims`.
+- Tela sem login com configuração presente: provada no PC com um segundo servidor (porta 3001, `SUPABASE_URL` apontando para um endereço que não responde). O CI não define `SUPABASE_URL` real; se o primeiro CI divergir, o teste do DAL (`src/domains/pedidos/dal.test.ts`) continua cobrindo "sem sessão não chama o Supabase".
 
 ## Ações do GitHub Actions fixadas por SHA (reconferir a cada 3 meses)
 
