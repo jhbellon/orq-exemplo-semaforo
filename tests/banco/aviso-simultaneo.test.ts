@@ -20,15 +20,22 @@ async function efeitos(pedidoId: string, eventoId: string) {
   return { eventos: eventos.rows[0].n as number, pagoEm: pedido.rows[0].pago_em as Date | null, registrados: pedido.rows[0].pagamentos_registrados as number };
 }
 
-/** Sonda o `pg_stat_activity` (por outra conexão do pool) até haver uma sessão esperando lock num `for update`; falha clara em 5 s. */
-async function esperarSessaoNoLock(): Promise<void> {
+/**
+ * Sonda o `pg_stat_activity` (por outra conexão do pool) até haver uma sessão esperando lock num `for update` **bloqueada pela
+ * conexão que segura a linha** (`pidDoDono`, via `pg_blocking_pids`); outra consulta bloqueada por outro motivo não conta.
+ * Falha clara em 5 s.
+ */
+async function esperarSessaoNoLock(pidDoDono: number): Promise<void> {
   const limite = Date.now() + 5000;
   while (Date.now() < limite) {
-    const r = await pool.query("select 1 from pg_stat_activity where wait_event_type = 'Lock' and query ilike '%for update%' and pid <> pg_backend_pid()");
+    const r = await pool.query(
+      "select 1 from pg_stat_activity where wait_event_type = 'Lock' and query ilike '%for update%' and $1 = any(pg_blocking_pids(pid)) and pid <> pg_backend_pid()",
+      [pidDoDono],
+    );
     if (r.rowCount) return;
     await new Promise((ok) => setTimeout(ok, 25));
   }
-  throw new Error('nenhuma sessão ficou esperando lock num "for update" em 5 s: o aviso não trava o pedido antes de conferir o valor');
+  throw new Error('nenhuma sessão ficou esperando, num "for update", o lock segurado pela conexão do teste em 5 s: o aviso não trava o pedido antes de conferir o valor');
 }
 
 describe('aviso de pagamento simultâneo (com banco)', () => {
@@ -108,9 +115,10 @@ describe('aviso de pagamento simultâneo (com banco)', () => {
     const outra = await pool.connect();
     try {
       await outra.query('begin');
+      const pidDoDono = (await outra.query('select pg_backend_pid() as pid')).rows[0].pid as number;
       await outra.query('update public.pedidos set valor_centavos = 10000 where id = $1', [pedidoId]); // segura o lock da linha
       const espera = registrarPagamentoCom(pool, aviso);
-      await esperarSessaoNoLock(); // só segue quando o aviso está mesmo parado no `for update`
+      await esperarSessaoNoLock(pidDoDono); // só segue quando o aviso está mesmo parado no `for update`
       await outra.query('commit');
       expect(await espera).toEqual({ processado: false, motivo: 'nao_confere' });
     } finally {
