@@ -6,8 +6,8 @@ import { pathToFileURL } from 'node:url';
 const PASTAS_PULADAS = new Set(['.git', 'node_modules', '_backup_skills_originais', '.next', '.vercel', 'dist', 'coverage']);
 const EXT_CODIGO = new Set(['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx']);
 const RE_USE_CLIENT = /(?:^|\r?\n)\s*['"]use client['"]\s*;?/;
-// NEXT_PUBLIC_* com cara de segredo. Chaves feitas para ser públicas (anon/publishable) ficam de fora.
-const RE_PUBLIC_SECRETO = /(?<![A-Za-z0-9_])NEXT_PUBLIC_[A-Z0-9_]*(?:SERVICE|SECRET|KEY|TOKEN|PASSWORD)[A-Z0-9_]*(?![A-Za-z0-9_])/g;
+// NEXT_PUBLIC_* com cara de segredo: SERVICE, SECRET, KEY, TOKEN ou PASSWORD só como palavra inteira (separada por "_"). Chaves feitas para ser públicas (anon/publishable) ficam de fora.
+const RE_PUBLIC_SECRETO = /(?<![A-Za-z0-9_])NEXT_PUBLIC_(?:[A-Z0-9]+_)*(?:SERVICE|SECRET|KEY|TOKEN|PASSWORD)(?:_[A-Z0-9]+)*(?![A-Za-z0-9_])/g;
 const RE_PUBLIC_PERMITIDA = /_(?:ANON|PUBLISHABLE)_KEY$/;
 
 function listarArquivos(dir, filtro) {

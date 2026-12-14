@@ -122,6 +122,18 @@ function candidatos(/** @type {string} */ g) {
   return lista;
 }
 
+/** A parte depois do último ponto literal tem curinga e pode virar uma extensão de segredo (env, pem, key, p12, pfx)? */
+function extensaoComCuringaPodeSerSegredo(/** @type {string} */ alt) {
+  const ponto = alt.lastIndexOf('.');
+  if (ponto < 0) return false;
+  const ext = alt.slice(ponto + 1);
+  if (!/[?*[]/.test(ext)) return false;
+  try {
+    const re = globParaRegex(ext);
+    return EXTENSOES.some((e) => re.test(e));
+  } catch { return true; }
+}
+
 /**
  * Olha o último trecho do glob e diz se ele pode casar nome de segredo.
  * Suspeito se alguma expansão plausível dele é nome de segredo, ou se ele casa um nome de segredo plausível.
@@ -138,9 +150,11 @@ export function globPodeCasarSegredo(glob) {
   let achouSegredo = false;
   let tudoSegredo = true;
   let comum = false;
+  let extensaoSuspeita = false;
   for (const alt of expandirChaves(ult)) {
     let re;
     try { re = globParaRegex(alt); } catch { return 'misto'; } // glob estranho: trata como suspeito
+    if (extensaoComCuringaPodeSerSegredo(alt)) extensaoSuspeita = true;
     const cands = candidatos(alt);
     const forward = cands.filter((n) => nomeEhSegredo(n));
     const reverso = [...SEGREDO_AMOSTRA, ...SEGREDO_PLAUSIVEL].some((n) => re.test(n));
@@ -148,7 +162,7 @@ export function globPodeCasarSegredo(glob) {
     if (forward.length !== cands.length) tudoSegredo = false;
     if (COMUM_AMOSTRA.some((n) => re.test(n))) comum = true;
   }
-  if (!achouSegredo) return 'nenhum';
+  if (!achouSegredo) return extensaoSuspeita ? 'misto' : 'nenhum';
   return tudoSegredo && !comum ? 'so-segredo' : 'misto';
 }
 

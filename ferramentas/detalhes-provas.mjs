@@ -69,6 +69,22 @@ function porRelatorio({ raiz, provas }, ler) {
   return saida;
 }
 
+/**
+ * Separa a saída do ESLint (formato stylish) em blocos por arquivo: a linha sem recuo é o caminho; as linhas com recuo são os achados dele.
+ * Cada bloco é { arquivo, texto }, e `texto` só traz os achados daquele arquivo.
+ */
+export function blocosDaSaidaEslint(saida) {
+  const blocos = [];
+  let atual = null;
+  for (const linha of limpar(saida).split(/\r?\n/)) {
+    if (linha.trim() === '') continue;
+    if (/^\s/.test(linha)) { if (atual) atual.texto += `${linha}\n`; continue; }
+    atual = { arquivo: linha.trim().replace(/\\/g, '/'), texto: '' };
+    blocos.push(atual);
+  }
+  return blocos;
+}
+
 /** Por prova, o texto das falhas (título e mensagem juntos). */
 export function lerDetalhes({ raiz, provas }) {
   return porRelatorio({ raiz, provas }, textoDasFalhas);

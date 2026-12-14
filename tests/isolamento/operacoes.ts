@@ -93,10 +93,13 @@ export async function operar(
     const q = t.select(plano.colunas.join(','));
     return paraResposta(f.filtro === 'tenant' ? await q.eq(colunaTenant(info), alvo.tenant) : await q.match(alvo.pk));
   }
-  if (op !== 'insert' && Object.keys(alvo.pk).length === 0) throw naoRodou(`${tabela}: ${op} sem a chave da linha; o teste nunca altera nem apaga sem filtro`);
+  const semChave = Object.keys(alvo.pk).length === 0;
+  // Sem a chave da linha só se filtra pelo cliente, e só em partição exclusiva por cliente (semControleProprio); nunca sem filtro.
+  const miraLinha = (q: Consulta): Consulta => (semChave ? q.eq(colunaTenant(info), alvo.tenant) : q.match(alvo.pk));
+  if (op !== 'insert' && semChave && !info.semControleProprio) throw naoRodou(`${tabela}: ${op} sem a chave da linha; o teste nunca altera nem apaga sem filtro`);
   if (op === 'insert') return paraResposta(await volta(t.insert(resolverObjeto(info.inserir, valores), contar)));
-  if (op === 'update') return paraResposta(await volta(t.update(resolverObjeto(info.alterar, valores), contar).match(alvo.pk)));
-  return paraResposta(await volta(t.delete(contar).match(alvo.pk)));
+  if (op === 'update') return paraResposta(await volta(miraLinha(t.update(resolverObjeto(info.alterar, valores), contar))));
+  return paraResposta(await volta(miraLinha(t.delete(contar))));
 }
 
 /** Lê uma tabela sem filtro de cliente, pedindo uma linha só (qualquer linha já é vazamento). */

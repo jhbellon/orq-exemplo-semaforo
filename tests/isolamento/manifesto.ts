@@ -8,6 +8,9 @@ export type InfoTabela = {
   descartavel?: string;
   colunaTenant?: string;
   alvo?: Record<string, unknown>;
+  /** Só em partição exposta: o dono de A pode não ter linha própria nela (partições exclusivas por cliente). Exige "motivo". Os ataques continuam. */
+  semControleProprio?: boolean;
+  motivo?: string;
   inserir: Record<string, unknown>;
   alterar: Record<string, unknown>;
   papeis: { dono: Operacao[]; membro: Operacao[] };
@@ -30,7 +33,7 @@ export type Manifesto = {
 };
 /** O que a análise do catálogo realmente lê do manifesto. */
 export type ManifestoLido = {
-  tabelas: Record<string, unknown>;
+  tabelas: Record<string, { semControleProprio?: boolean }>;
   funcoes: Record<string, { papeis: string[]; args: Record<string, unknown> }>;
   bucketsPublicos: { id: string }[];
   storage?: { bucket: string }[];
@@ -85,6 +88,22 @@ function validarStorage(st: unknown, p: string[]): void {
   }
 }
 
+/** O controle positivo e a linha própria de A são exigidos nesta entrada? Só deixam de ser com "semControleProprio" (partição exclusiva por cliente). */
+export const exigeControleProprio = (info: { semControleProprio?: boolean }): boolean => info.semControleProprio !== true;
+
+/**
+ * Alvo de A numa tabela, dado o que a conexão de catálogo achou (a chave da linha de A, ou null; e se B tem linha).
+ * Sem "semControleProprio", a linha de A é exigida. Com ele, pode faltar (chave vazia: update e delete filtram pelo cliente), mas ao menos
+ * um dos dois clientes precisa ter linha, senão a leitura de anon não prova nada.
+ */
+export function decidirAlvoDeA(tabela: string, info: { semControleProprio?: boolean }, linhaDeA: Record<string, unknown> | null, bTemLinha: boolean): { pk: Record<string, unknown> } | { erro: string } {
+  if (linhaDeA) return { pk: linhaDeA };
+  if (!exigeControleProprio(info)) {
+    return bTemLinha ? { pk: {} } : { erro: `${tabela}: nenhum cliente (nem A, nem B) tem linha nesta entrada (semControleProprio); use "semear" ou "cliente.vincular"` };
+  }
+  return { erro: `não há linha de ${tabela} do cliente A para o teste usar (use "semear" ou "cliente.vincular"; se é partição exclusiva por cliente, declare "semControleProprio": true com "motivo")` };
+}
+
 /** Quem não tem nenhuma operação permitida em nenhuma tabela: sem isso a sessão dele não é provada. */
 export function participantesSemControle(m: { tabelas: Record<string, { papeis: { dono: string[]; membro: string[] } }> }): string[] {
   const faz = (papel: 'dono' | 'membro'): boolean => Object.values(m.tabelas).some((t) => {
@@ -114,6 +133,9 @@ export function validarManifesto(m: unknown): string[] {
       if (info.semear !== undefined && !ehTexto(info.semear)) p.push(`Tabela ${t}: "semear" deve ser texto SQL.`);
       if (info.descartavel !== undefined && !ehTexto(info.descartavel)) p.push(`Tabela ${t}: "descartavel" deve ser texto SQL.`);
       if (info.alvo !== undefined && !ehObjeto(info.alvo)) p.push(`Tabela ${t}: "alvo" deve ser um objeto.`);
+      if ('semControleProprio' in info && info.semControleProprio !== true) p.push(`Tabela ${t}: "semControleProprio" só pode ser true (para exigir a linha própria, tire o campo).`);
+      if (info.semControleProprio === true && !(ehTexto(info.motivo) && info.motivo.trim().length >= 10)) p.push(`Tabela ${t}: "semControleProprio" exige "motivo" (texto de ao menos 10 caracteres).`);
+      if (info.motivo !== undefined && info.semControleProprio === undefined) p.push(`Tabela ${t}: "motivo" só vale junto com "semControleProprio".`);
       if (!ehObjeto(info.papeis)) p.push(`Tabela ${t}: falta papeis.dono e papeis.membro.`);
       else for (const papel of ['dono', 'membro']) validarPapel(t, papel, info.papeis[papel], ehTexto(info.descartavel), p);
     }

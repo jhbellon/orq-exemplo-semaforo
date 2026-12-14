@@ -68,6 +68,31 @@ function aplicarMudancaDeDiretorio(/** @type {string} */ exe, /** @type {string[
   if (absoluto) estado.desconhecido = false;
 }
 
+/**
+ * Posição do ")" que fecha uma substituição, a partir do texto logo depois do "(".
+ * Respeita aspas simples, aspas duplas (com $(...) aninhado), barra invertida e parênteses de dentro. -1 se não fechar.
+ */
+function acharFechamento(/** @type {string} */ texto, /** @type {number} */ inicio) {
+  for (let i = inicio; i < texto.length; i++) {
+    const c = texto[i];
+    if (c === '\\') { i++; continue; }
+    if (c === ')') return i;
+    if (c === '(') { i = acharFechamento(texto, i + 1); if (i < 0) return -1; continue; }
+    if (c === "'") { i = texto.indexOf("'", i + 1); if (i < 0) return -1; continue; }
+    if (c === '"') {
+      let fechou = false;
+      for (i++; i < texto.length; i++) {
+        const d = texto[i];
+        if (d === '\\') { i++; continue; }
+        if (d === '"') { fechou = true; break; }
+        if (d === '$' && texto[i + 1] === '(') { i = acharFechamento(texto, i + 2); if (i < 0) return -1; }
+      }
+      if (!fechou) return -1;
+    }
+  }
+  return -1;
+}
+
 /** Acha $(...), <(...) e crases dentro de aspas duplas (o shell expande ali). Aspas simples não expandem. */
 function substituicoesEntreAspas(/** @type {string} */ texto) {
   /** @type {string[]} */ const itens = [];
@@ -79,12 +104,8 @@ function substituicoesEntreAspas(/** @type {string} */ texto) {
       if (c === '\\' && '"$`\\'.includes(texto[i + 1] ?? '')) { i++; continue; }
       if (c === '"') { aspa = null; continue; }
       if ((c === '$' || c === '<') && texto[i + 1] === '(') {
-        let nivel = 0; let j = i + 1;
-        for (; j < texto.length; j++) {
-          if (texto[j] === '(') nivel++;
-          else if (texto[j] === ')' && --nivel === 0) break;
-        }
-        if (j >= texto.length) return { itens, falhou: true };
+        const j = acharFechamento(texto, i + 2);
+        if (j < 0) return { itens, falhou: true };
         itens.push(texto.slice(i + 2, j));
         i = j;
       } else if (c === '`') {

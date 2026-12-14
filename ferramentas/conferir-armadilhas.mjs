@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { lerFalhas } from './detalhes-provas.mjs';
+import { lerFalhas, blocosDaSaidaEslint } from './detalhes-provas.mjs';
 
 const PERFIS = new Set(['local', 'ci-app', 'ci-banco']);
 const NAO_RODOU = /^não consegui rodar/i;
@@ -40,6 +40,11 @@ export function validarEntrada(id, entrada) {
   if (!PERFIS.has(entrada.perfil)) p.push(`${id}: "perfil" precisa ser local, ci-app ou ci-banco`);
   if (entrada.classe !== undefined && entrada.classe !== 'silenciosa') p.push(`${id}: "classe" só pode ser "silenciosa" (ou ficar de fora)`);
   if (entrada.fraseDetalhe !== undefined && (typeof entrada.fraseDetalhe !== 'string' || entrada.fraseDetalhe.trim() === '')) p.push(`${id}: "fraseDetalhe" precisa ser um texto não vazio (ou ficar de fora)`);
+  for (const campo of ['testeEsperado', 'arquivoDetalhe']) {
+    if (entrada[campo] !== undefined && (typeof entrada[campo] !== 'string' || entrada[campo].trim() === '')) p.push(`${id}: "${campo}" precisa ser um texto não vazio (ou ficar de fora)`);
+  }
+  if (entrada.classe === 'silenciosa' && entrada.testeEsperado !== undefined) p.push(`${id}: "testeEsperado" não vale em armadilha silenciosa`);
+  if (entrada.arquivoDetalhe !== undefined && entrada.fraseDetalhe === undefined) p.push(`${id}: "arquivoDetalhe" só vale junto com "fraseDetalhe"`);
   if (entrada.classe !== 'silenciosa') {
     if (typeof entrada.prova !== 'string' || entrada.prova === '') p.push(`${id}: falta "prova" (id da prova que deve ficar vermelha)`);
     if (typeof entrada.frase !== 'string' || entrada.frase.trim() === '') p.push(`${id}: falta "frase" (trecho da frase esperada)`);
@@ -48,9 +53,17 @@ export function validarEntrada(id, entrada) {
 }
 
 /** A frase esperada está na mensagem de uma falha real (não só no título, não só tempo esgotado/ambiente)? `dica` explica o porquê quando não. */
-function achouNasFalhas(prova, frase, falhas, detalhes) {
+function achouNasFalhas(prova, frase, falhas, detalhes, testeEsperado) {
   const f = normalizar(frase);
-  const lista = falhas[prova];
+  let lista = falhas[prova];
+  if (testeEsperado !== undefined) {
+    // Só vale a falha do teste certo (pelo título); a mesma frase na mensagem de outro teste não conta.
+    if (!lista) return { ok: false, dica: `; sem a lista de falhas do relatório não dá para saber qual teste falhou (esperado: "${testeEsperado}")` };
+    const t = normalizar(testeEsperado);
+    const doTeste = lista.filter((x) => normalizar(x.titulo).includes(t));
+    if (doTeste.length === 0) return { ok: false, dica: `; nenhum teste que falhou tem "${testeEsperado}" no título (a frase em outro teste não vale)` };
+    lista = doTeste;
+  }
   if (!lista) return { ok: normalizar(detalhes[prova]).includes(f), dica: '' };
   if (lista.some((x) => normalizar(x.mensagem).includes(f) && !TEMPO_OU_AMBIENTE.test(x.mensagem))) return { ok: true, dica: '' };
   const soTitulo = lista.some((x) => normalizar(x.titulo).includes(f));
@@ -103,15 +116,23 @@ export function conferirArmadilha({ id, entrada, resultados, painel = null, comm
   if (!esperada) motivos.push(`a prova esperada (${entrada.prova}) não aparece nos resultados`);
   else if (esperada.cor !== 'vermelho') motivos.push(`a prova esperada (${entrada.prova}) ficou ${esperada.cor}, e devia ficar vermelha`);
   else if (naoRodou(esperada)) motivos.push(`a prova esperada (${entrada.prova}) ficou vermelha por "${esperada.frase}", que é "não consegui rodar", não uma pega`);
-  else if (!normalizar(esperada.frase).includes(normalizar(entrada.frase))) {
-    const achou = achouNasFalhas(entrada.prova, entrada.frase, falhas, detalhes);
+  else if (entrada.testeEsperado !== undefined || !normalizar(esperada.frase).includes(normalizar(entrada.frase))) {
+    const achou = achouNasFalhas(entrada.prova, entrada.frase, falhas, detalhes, entrada.testeEsperado);
     if (achou.ok) achouNoRelatorio = true;
     else motivos.push(`a prova esperada (${entrada.prova}) ficou vermelha por outro motivo: a frase real é "${esperada.frase}" e devia conter "${entrada.frase}"${achou.dica}`);
   }
   if (entrada.fraseDetalhe !== undefined) {
     const saida = saidas[entrada.prova];
     if (saida === undefined) motivos.push(`falta a saída completa da prova ${entrada.prova} para conferir "${entrada.fraseDetalhe}" (fraseDetalhe)`);
-    else if (!normalizar(saida).includes(normalizar(entrada.fraseDetalhe))) motivos.push(`a saída completa da prova ${entrada.prova} não traz "${entrada.fraseDetalhe}" (fraseDetalhe)`);
+    else if (entrada.arquivoDetalhe !== undefined) {
+      // A saída do ESLint agrupa por arquivo: o achado precisa estar no bloco do arquivo certo.
+      const arq = normalizar(entrada.arquivoDetalhe).replace(/\\/g, '/');
+      const noBloco = blocosDaSaidaEslint(saida).some((b) => {
+        const nome = normalizar(b.arquivo);
+        return (nome === arq || nome.endsWith(`/${arq}`)) && normalizar(b.texto).includes(normalizar(entrada.fraseDetalhe));
+      });
+      if (!noBloco) motivos.push(`a saída completa da prova ${entrada.prova} não traz "${entrada.fraseDetalhe}" no bloco do arquivo ${entrada.arquivoDetalhe} (fraseDetalhe)`);
+    } else if (!normalizar(saida).includes(normalizar(entrada.fraseDetalhe))) motivos.push(`a saída completa da prova ${entrada.prova} não traz "${entrada.fraseDetalhe}" (fraseDetalhe)`);
   }
   for (const [prova, lista] of Object.entries(falhas)) {
     if (lista.some((f) => INCONCLUSIVO.test(f.mensagem))) motivos.push(`armadilha inconclusiva: o relatório da prova ${prova} traz "não consegui rodar" (algum ataque ou teste não pôde ser julgado)`);

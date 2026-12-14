@@ -16,8 +16,8 @@ export function lerContagemRelatorio(obj) {
     const falhas = Number(obj.numFailedTests ?? 0);
     const pulados = Number(obj.numPendingTests ?? 0) + Number(obj.numTodoTests ?? 0);
     if (typeof obj.numFailedTests !== 'number') return null; // relatório incompleto
-    const passaram = typeof obj.numPassedTests === 'number' ? obj.numPassedTests : obj.numTotalTests - falhas - pulados;
-    return montar(obj.numTotalTests, passaram, falhas, pulados);
+    if (typeof obj.numPassedTests !== 'number') return null; // sem contagem de aprovados: não se infere
+    return montar(obj.numTotalTests, obj.numPassedTests, falhas, pulados);
   }
   if (obj.stats && typeof obj.stats === 'object') {
     const exp = Number(obj.stats.expected ?? 0);
@@ -78,7 +78,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       let contagem = null;
       try { contagem = lerContagemRelatorio(JSON.parse(fs.readFileSync(arq, 'utf8'))); } catch { contagem = null; }
       if (!contagem || contagem.total <= 0) {
-        console.error(`Relatório ilegível, inconsistente (passaram + falhas + pulados diferente do total) ou com zero testes executados (${relatorio}).`);
+        console.error(`Relatório ilegível, sem contagem de aprovados, inconsistente (passaram + falhas + pulados diferente do total) ou com zero testes executados (${relatorio}).`);
         process.exitCode = 2;
       } else if (contagem.falhas > 0 || r.status !== 0) {
         console.log(`${contagem.falhas} teste(s) falharam de ${contagem.total}.`);
