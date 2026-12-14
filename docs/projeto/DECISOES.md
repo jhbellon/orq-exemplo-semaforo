@@ -86,3 +86,6 @@ Registre aqui, com data, qualquer autorização que o dono dá fora do fluxo nor
 
 ## Limite conhecido da prova de piso do CI
 A `prova-piso-ci` pega erros acidentais no workflow, mas não pega sabotagem feita por quem tem permissão para editá-lo (por exemplo, criar um job extra que publique resultados falsos ou passar um `--config` parcial num dos jobs que rodam as provas). A defesa contra isso é que qualquer mudança em `.github/` é marcada como crítica (tema `semaforo`) e revisada pelo dono. Quando o projeto estiver no GitHub, vale proteger o ramo principal exigindo a aprovação do dono para qualquer mudança em `.github/`.
+
+## Exceção do gitleaks para os casos de teste do filtro (14/12/2026)
+O primeiro CI reprovou `segredos-historico` com 10 achados, todos em `ferramentas/filtro-dados-pessoais.test.mjs` (chaves inventadas, casos de teste do filtro, vindos do kit). O `.gitleaks.toml` isenta só esse caminho; o resto é varrido como antes. Mudar o `.gitleaks.toml` é mudança crítica e o dono revisa.

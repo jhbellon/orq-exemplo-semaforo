@@ -1,0 +1,11 @@
+# Configuração do gitleaks do semáforo (prova `segredos-historico`). Mudança neste arquivo é crítica: o dono revisa.
+title = "Semáforo: gitleaks do projeto"
+
+[extend]
+useDefault = true
+
+# Única exceção: o teste do filtro de dados pessoais do kit guarda chaves INVENTADAS como casos de teste
+# (para provar que o filtro as pega). Nenhuma é real. Qualquer outro arquivo continua sendo varrido.
+[[allowlists]]
+description = "Chaves inventadas usadas como caso de teste do filtro de dados pessoais do kit"
+paths = ['''^ferramentas/filtro-dados-pessoais\.test\.mjs$''']
