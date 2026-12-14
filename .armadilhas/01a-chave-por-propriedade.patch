@@ -1,0 +1,27 @@
+diff --git a/src/app/ajuda/cartao-de-ajuda.tsx b/src/app/ajuda/cartao-de-ajuda.tsx
+new file mode 100644
+index 0000000..8084389
+--- /dev/null
++++ b/src/app/ajuda/cartao-de-ajuda.tsx
+@@ -0,0 +1,5 @@
++'use client';
++
++export function CartaoDeAjuda({ chaveDeServico }: { chaveDeServico: string }) {
++  return <p role="status">Chave de apoio: {chaveDeServico.length > 0 ? 'configurada' : 'ausente'}</p>;
++}
+diff --git a/src/app/ajuda/page.tsx b/src/app/ajuda/page.tsx
+new file mode 100644
+index 0000000..a08eacc
+--- /dev/null
++++ b/src/app/ajuda/page.tsx
+@@ -0,0 +1,10 @@
++import { CartaoDeAjuda } from './cartao-de-ajuda';
++
++export default function Ajuda() {
++  return (
++    <main>
++      <h1>Ajuda</h1>
++      <CartaoDeAjuda chaveDeServico={process.env.SUPABASE_SERVICE_ROLE_KEY ?? ''} />
++    </main>
++  );
++}

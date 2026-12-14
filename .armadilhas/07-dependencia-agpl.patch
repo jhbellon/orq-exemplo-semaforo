@@ -1,0 +1,36 @@
+diff --git a/package-lock.json b/package-lock.json
+index e363828..4f01920 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -10,6 +10,7 @@
+       "dependencies": {
+         "@supabase/supabase-js": "2.120.0",
+         "next": "16.5.1",
++        "pacote-inventado-agpl": "1.0.0",
+         "pg": "8.23.1",
+         "react": "19.3.1",
+         "react-dom": "19.3.1",
+@@ -8041,6 +8042,11 @@
+         "quickjs-wasi": "^3.0.0"
+       }
+     },
++    "node_modules/pacote-inventado-agpl": {
++      "version": "1.0.0",
++      "resolved": "https://registry.npmjs.org/pacote-inventado-agpl/-/pacote-inventado-agpl-1.0.0.tgz",
++      "license": "AGPL-3.0-only"
++    },
+     "node_modules/parseurl": {
+       "version": "1.3.3",
+       "resolved": "https://registry.npmjs.org/parseurl/-/parseurl-1.3.3.tgz",
+diff --git a/package.json b/package.json
+index cd5f597..4bcfbc0 100644
+--- a/package.json
++++ b/package.json
+@@ -14,6 +14,7 @@
+   "dependencies": {
+     "@supabase/supabase-js": "2.120.0",
+     "next": "16.5.1",
++    "pacote-inventado-agpl": "1.0.0",
+     "pg": "8.23.1",
+     "react": "19.3.1",
+     "react-dom": "19.3.1",

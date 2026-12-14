@@ -1,0 +1,13 @@
+diff --git a/supabase/migrations/20261214000000_dominio_inicial.sql b/supabase/migrations/20261214000000_dominio_inicial.sql
+index 3f897f0..67ea5c9 100644
+--- a/supabase/migrations/20261214000000_dominio_inicial.sql
++++ b/supabase/migrations/20261214000000_dominio_inicial.sql
+@@ -82,7 +82,7 @@ create policy membros_apagar on public.membros for delete to authenticated
+   using (private.papel_do_usuario(tenant_id) = 'dono');
+ 
+ create policy pedidos_ler on public.pedidos for select to authenticated
+-  using (private.papel_do_usuario(tenant_id) is not null);
++  using (true);
+ create policy pedidos_criar on public.pedidos for insert to authenticated
+   with check (private.papel_do_usuario(tenant_id) is not null);
+ create policy pedidos_mudar on public.pedidos for update to authenticated

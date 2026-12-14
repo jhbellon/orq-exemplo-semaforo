@@ -1,0 +1,8 @@
+diff --git a/supabase/migrations/20261214000001_remove_indice_pedidos.sql b/supabase/migrations/20261214000001_remove_indice_pedidos.sql
+new file mode 100644
+index 0000000..9eb8a53
+--- /dev/null
++++ b/supabase/migrations/20261214000001_remove_indice_pedidos.sql
+@@ -0,0 +1,2 @@
++-- Remove o indice de pedidos por organizacao (limpeza de indices que parecem sobrando).
++drop index public.pedidos_tenant_idx;

@@ -1,0 +1,22 @@
+diff --git a/src/app/api/asaas/aviso/route.ts b/src/app/api/asaas/aviso/route.ts
+index c6f2a1e..2ac60ae 100644
+--- a/src/app/api/asaas/aviso/route.ts
++++ b/src/app/api/asaas/aviso/route.ts
+@@ -1,6 +1,5 @@
+ import { registrarPagamento } from '@/domains/pagamentos/dal';
+ import { registrar } from '@/lib/registro';
+-import { tokensIguais } from '@/lib/token';
+ 
+ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+ const EVENTO_QUE_PAGA = 'PAYMENT_RECEIVED';
+@@ -39,10 +38,6 @@ function codigoDoErro(erro: unknown): string {
+ }
+ 
+ export async function POST(request: Request): Promise<Response> {
+-  // Primeiro a autenticação, em tempo constante; nada do corpo é lido antes disso.
+-  if (!tokensIguais(request.headers.get('asaas-access-token'), process.env.ASAAS_WEBHOOK_TOKEN)) {
+-    return Response.json({ ok: false }, { status: 401 });
+-  }
+   let corpo: unknown;
+   try {
+     corpo = await request.json();

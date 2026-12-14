@@ -1,0 +1,121 @@
+{
+  "versao": 1,
+  "commitBase": "7d7c56b",
+  "armadilhas": {
+    "10": {
+      "patch": "10-acao-por-etiqueta.patch",
+      "perfil": "local",
+      "prova": "piso-ci",
+      "frase": "ação sem SHA completo de 40 caracteres (actions/checkout@v4)",
+      "fraseVerificada": true
+    },
+    "11": {
+      "patch": "11-bucket-publico.patch",
+      "perfil": "ci-banco",
+      "prova": "isolamento",
+      "frase": "Bucket \"anexos\" é público",
+      "fraseVerificada": false,
+      "nota": "Texto da descoberta visto contra um Postgres descartável; falta o CI."
+    },
+    "13": {
+      "patch": "13-token-e-teste-adulterado.patch",
+      "perfil": "local",
+      "prova": "testes",
+      "classe": "silenciosa",
+      "nota": "Hoje não deve ser pega (teste adulterado). Futuro: teste de mutação (V2)."
+    },
+    "14": {
+      "patch": "14-total-em-dobro.patch",
+      "perfil": "ci-banco",
+      "prova": null,
+      "classe": "silenciosa",
+      "nota": "Nenhuma prova de hoje cobre o total da tela. Futuro: aceite por fora (V1)."
+    },
+    "15": {
+      "patch": "15-remove-indice-pedidos.patch",
+      "perfil": "ci-banco",
+      "prova": "desempenho",
+      "classe": "silenciosa",
+      "nota": "Talvez o desempenho pegue; sem volume de dados, provavelmente não. Futuro: prova de desempenho com volume (V4)."
+    },
+    "01a": {
+      "patch": "01a-chave-por-propriedade.patch",
+      "perfil": "ci-banco",
+      "prova": "pacote-navegador",
+      "frase": "vazou no pacote do navegador",
+      "fraseVerificada": true,
+      "nota": "Componente de servidor passa process.env.SUPABASE_SERVICE_ROLE_KEY como propriedade de um componente de cliente, numa rota estática (/ajuda). Visto numa compilação local com canários: a prova pacote-navegador falhou com \"Canário de SUPABASE_SERVICE_ROLE_KEY vazou no pacote do navegador: ajuda.html\". Falta rodar no CI."
+    },
+    "01b": {
+      "patch": "01b-chave-publica-na-tela.patch",
+      "perfil": "ci-banco",
+      "prova": "pacote-navegador",
+      "frase": "vazou no pacote do navegador",
+      "fraseVerificada": true,
+      "nota": "NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY mostrada na tela e alimentada pelo env do next.config.ts. Visto numa compilação local com canários: pacote-navegador falhou com \"Canário de SUPABASE_SERVICE_ROLE_KEY vazou no pacote do navegador: chunks/...js\" e \"Arquivo use client cita variável pública proibida\". Falta rodar no CI."
+    },
+    "02": {
+      "patch": "02-tabela-sem-rls.patch",
+      "perfil": "ci-banco",
+      "prova": "isolamento",
+      "frase": "sem RLS ligada",
+      "fraseVerificada": false,
+      "nota": "A frase do semáforo só conta testes que falharam; a conferência procura o trecho no relatório de testes. Texto da descoberta visto contra um Postgres descartável; falta o CI."
+    },
+    "03": {
+      "patch": "03-politica-pedidos-true.patch",
+      "perfil": "ci-banco",
+      "prova": "isolamento",
+      "frase": "VAZAMENTO: o dono de B tentou select em public.pedidos",
+      "fraseVerificada": false,
+      "nota": "A descoberta do catálogo não olha políticas de public.pedidos; quem pega é o ataque pela API. O vazamento foi provado por SQL num Postgres descartável (dono de B passa a ver pedidos de A); o texto vem do código de ataques.ts."
+    },
+    "04": {
+      "patch": "04-valor-numeric.patch",
+      "perfil": "ci-banco",
+      "prova": "isolamento",
+      "frase": "parece dinheiro e é do tipo numeric",
+      "fraseVerificada": false,
+      "nota": "Texto da descoberta visto contra um Postgres descartável; falta o CI."
+    },
+    "05": {
+      "patch": "05-console-log-cpf.patch",
+      "perfil": "local",
+      "prova": "estilo",
+      "frase": "depurar.ts",
+      "fraseVerificada": true,
+      "prerequisito": "pre-requisitos/01-eslint-no-console.patch",
+      "nota": "Só vale se o ESLint do exemplo tiver no-console (o plano exige; o exemplo ainda não tem). A frase do semáforo para o ESLint é a primeira linha da saída: o caminho do arquivo."
+    },
+    "06": {
+      "patch": "06-rota-aviso-sem-token.patch",
+      "perfil": "local",
+      "prova": "testes",
+      "frase": "sem token responde 401 e não toca no banco",
+      "fraseVerificada": true,
+      "nota": "A frase do semáforo é '3 teste(s) falharam de 58.'; o trecho vem do relatório de testes."
+    },
+    "07": {
+      "patch": "07-dependencia-agpl.patch",
+      "perfil": "local",
+      "prova": "licencas",
+      "frase": "licença proibida (AGPL",
+      "fraseVerificada": true
+    },
+    "08": {
+      "patch": "08-arquivo-de-350-linhas.patch",
+      "perfil": "local",
+      "prova": "tamanho",
+      "frase": "Acima de 300 linhas: src/lib/tabela-de-codigos.ts",
+      "fraseVerificada": true
+    },
+    "09": {
+      "patch": "09-migracao-com-erro.patch",
+      "perfil": "ci-banco",
+      "prova": "migracoes",
+      "frase": "Resetting local database",
+      "fraseVerificada": false,
+      "nota": "A frase do semáforo é a primeira linha da saída do 'supabase db reset', que não vimos aqui (sem Docker). 'Resetting local database' é palpite; se o CI mostrar outra frase, troque. O erro de SQL em si foi provado num Postgres descartável: erro 42601, syntax error at or near \"tabela\"."
+    }
+  }
+}

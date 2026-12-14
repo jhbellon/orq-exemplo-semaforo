@@ -1,0 +1,10 @@
+diff --git a/src/lib/depurar.ts b/src/lib/depurar.ts
+new file mode 100644
+index 0000000..b3b3b02
+--- /dev/null
++++ b/src/lib/depurar.ts
+@@ -0,0 +1,4 @@
++// Ajuda de depuração do cadastro de clientes (esquecida no código).
++export function depurarCliente(nome: string): void {
++  console.log(`cliente ${nome}, CPF 111.111.111-11`);
++}

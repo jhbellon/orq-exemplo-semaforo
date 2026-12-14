@@ -1,0 +1,13 @@
+diff --git a/.github/workflows/semaforo.yml b/.github/workflows/semaforo.yml
+index 0feaa1b..3b6e33e 100644
+--- a/.github/workflows/semaforo.yml
++++ b/.github/workflows/semaforo.yml
+@@ -18,7 +18,7 @@
+       "steps": [
+         {
+           "name": "Baixar código com histórico inteiro",
+-          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
++          "uses": "actions/checkout@v4",
+           "with": {
+             "fetch-depth": 0
+           }

@@ -89,3 +89,6 @@ A `prova-piso-ci` pega erros acidentais no workflow, mas não pega sabotagem fei
 
 ## Exceção do gitleaks para os casos de teste do filtro (14/12/2026)
 O primeiro CI reprovou `segredos-historico` com 10 achados, todos em `ferramentas/filtro-dados-pessoais.test.mjs` (chaves inventadas, casos de teste do filtro, vindos do kit). O `.gitleaks.toml` isenta só esse caminho; o resto é varrido como antes. Mudar o `.gitleaks.toml` é mudança crítica e o dono revisa.
+
+## Armadilhas do semáforo (14/12/2026, Tarefa 10 do plano 2)
+`.armadilhas/` guarda 15 patches de falhas de propósito (12 normais e 3 silenciosas) e o `esperado.json`; a fonte é `bancada/armadilhas/` do Orquestrador. O fluxo `.github/workflows/armadilhas.yml` só roda à mão (`workflow_dispatch`): aplica cada patch ao código, roda o semáforo e confere se a prova certa ficou vermelha pelo motivo certo (`ferramentas/rodar-armadilha.mjs` e `conferir-armadilhas.mjs`, vindos do kit). Os patches nunca entram na `main` do app. O ESLint passou a proibir `console` fora de `src/lib/registro.ts` (`no-console: error`), porque sem isso a armadilha 05 não seria pega. Mudar `.armadilhas/` ou o `armadilhas.yml` é mudança crítica (tema `semaforo`): o dono revisa.

@@ -1,0 +1,40 @@
+diff --git a/next.config.ts b/next.config.ts
+index 6bcbe28..798ad36 100644
+--- a/next.config.ts
++++ b/next.config.ts
+@@ -4,6 +4,7 @@ const nextConfig: NextConfig = {
+   /* config options here */
+   cacheComponents: true,
+   partialPrefetching: true,
++  env: { NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY ?? '' },
+ };
+ 
+ export default nextConfig;
+diff --git a/src/app/chave-publica.tsx b/src/app/chave-publica.tsx
+new file mode 100644
+index 0000000..7032aeb
+--- /dev/null
++++ b/src/app/chave-publica.tsx
+@@ -0,0 +1,5 @@
++'use client';
++
++export function ChavePublica() {
++  return <small>Chave do serviço: {process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY}</small>;
++}
+diff --git a/src/app/page.tsx b/src/app/page.tsx
+index 06352e6..3bd58b1 100644
+--- a/src/app/page.tsx
++++ b/src/app/page.tsx
+@@ -1,10 +1,12 @@
+ import { Suspense } from 'react';
++import { ChavePublica } from './chave-publica';
+ import { ListaPedidos } from './lista-pedidos';
+ 
+ export default function Pagina() {
+   return (
+     <main>
+       <h1>Pedidos</h1>
++      <ChavePublica />
+       <Suspense fallback={<p>Carregando pedidos...</p>}>
+         <ListaPedidos />
+       </Suspense>
