@@ -62,7 +62,8 @@ export function copiarLimpo(origem, destino, { pular } = {}) {
   for (const rel of listarArquivos(raiz)) {
     const partes = rel.split('/');
     // As pastas que o filtro não varre (dist, coverage...) também não vão: o que há nelas não seria conferido.
-    if (partes.slice(0, -1).some((p) => PASTAS_PULADAS.has(p)) || partes[0] === '.git' || partes.includes('node_modules') || ehCaminhoSegredo(rel, { raiz })) { pulados.push(rel); continue; }
+    // Vale também para o último segmento: um arquivo chamado "dist" seria ignorado pelo filtro, pelo nome.
+    if (partes.some((p) => PASTAS_PULADAS.has(p)) || partes[0] === '.git' || partes.includes('node_modules') || ehCaminhoSegredo(rel, { raiz })) { pulados.push(rel); continue; }
     if (!recusarLinks(raiz, rel)) { pulados.push(rel); continue; }
     if (!fs.lstatSync(path.join(raiz, rel)).isFile()) { pulados.push(rel); continue; }
     if (pular && pular(rel, fs.readFileSync(path.join(raiz, ...partes)))) { pulados.push(rel); continue; }

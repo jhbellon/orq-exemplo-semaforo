@@ -15,14 +15,14 @@ function tmp(fn) {
 
 test('rodar-testes: relatório com testes passando -> 0', () => tmp((dir) => {
   const rel = path.join(dir, 'vitest.json');
-  const script = `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(rel)}, JSON.stringify({ numTotalTests: 4, numFailedTests: 0 }));`;
-  const r = spawnSync(process.execPath, [CLI, '--', process.execPath, '-e', script, '--relatorio', rel], { encoding: 'utf8' });
+  const script = `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(rel)}, JSON.stringify({ numTotalTests: 4, numPassedTests: 4, numFailedTests: 0 }));`;
+  const r =spawnSync(process.execPath, [CLI, '--', process.execPath, '-e', script, '--relatorio', rel], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
 }));
 
 test('rodar-testes: uma falha -> 1', () => tmp((dir) => {
   const rel = path.join(dir, 'vitest.json');
-  const script = `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(rel)}, JSON.stringify({ numTotalTests: 4, numFailedTests: 1 })); process.exit(1);`;
+  const script = `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(rel)}, JSON.stringify({ numTotalTests: 4, numPassedTests: 3, numFailedTests: 1 })); process.exit(1);`;
   const r = spawnSync(process.execPath, [CLI, '--', process.execPath, '-e', script, '--relatorio', rel], { encoding: 'utf8' });
   assert.equal(r.status, 1);
 }));

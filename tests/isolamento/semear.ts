@@ -56,7 +56,11 @@ export async function vincular(pg: Client, m: Manifesto, tenant: string, usuario
 /** Semeia as tabelas que têm "semear" para um cliente. */
 export async function semearTabelas(pg: Client, m: Manifesto, tenant: string, usuario: string): Promise<void> {
   for (const info of Object.values(m.tabelas)) {
-    if (info.semear) await rodarSql(pg, info.semear, { tenant, usuario });
+    if (!info.semear) continue;
+    // Partição exclusiva por cliente (semControleProprio): o mesmo SQL de semear pode ser recusado para o cliente que não é o dela.
+    // Aqui a recusa é esperada e ignorada; a falta de linha nos dois clientes é conferida depois (decidirAlvoDeA).
+    if (info.semControleProprio) await rodarSql(pg, info.semear, { tenant, usuario }).catch(() => undefined);
+    else await rodarSql(pg, info.semear, { tenant, usuario });
   }
 }
 
@@ -72,13 +76,20 @@ export async function chavesPrimarias(pg: Client, m: Manifesto): Promise<Pks> {
 
 /** Acha a linha que o teste vai mirar: a do cliente de valores.tenant (e, se houver "alvo", a que bate com ele). */
 export async function acharAlvo(pg: Client, tabela: string, info: InfoTabela, pk: string[], valores: Valores): Promise<Alvo> {
+  const alvo = await procurarAlvo(pg, tabela, info, pk, valores);
+  if (!alvo) throw naoRodou(`não há linha de ${tabela} do cliente ${valores.tenant} para o teste usar (use "semear" ou "cliente.vincular")`);
+  return alvo;
+}
+
+/** Como acharAlvo, mas devolve null quando o cliente não tem linha (quem chama decide se isso é problema). */
+export async function procurarAlvo(pg: Client, tabela: string, info: InfoTabela, pk: string[], valores: Valores): Promise<Alvo | null> {
   if (pk.length === 0) throw naoRodou(`a tabela ${tabela} não tem chave primária`);
   const filtro = resolverObjeto(info.alvo ?? {}, valores);
   const colunas = [colunaTenant(info), ...Object.keys(filtro)];
   const onde = colunas.map((c, i) => `${quotarIdent(c)} = $${i + 1}`).join(' and ');
   const sql = `select ${pk.map(quotarIdent).join(', ')} from ${quotarTabela(tabela)} where ${onde} order by ${pk.map(quotarIdent).join(', ')} limit 1`;
   const linhas = await ler(pg, sql, [valores.tenant, ...Object.values(filtro)]);
-  if (!linhas[0]) throw naoRodou(`não há linha de ${tabela} do cliente ${valores.tenant} para o teste usar (use "semear" ou "cliente.vincular")`);
+  if (!linhas[0]) return null;
   return { tenant: valores.tenant, pk: linhas[0] };
 }
 

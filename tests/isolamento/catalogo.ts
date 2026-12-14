@@ -219,6 +219,7 @@ export function analisarCatalogo(c: Catalogo, m: ManifestoLido): string[] {
       continue;
     }
     if (!t.rls) p.push(`Tabela ${nome} está sem RLS ligada.${t.particao ? ' (partição)' : ''}`);
+    if (m.tabelas[nome]?.semControleProprio && !t.particao) p.push(`Tabela ${nome}: "semControleProprio" só vale para partição; tire o campo do manifesto.`);
     if (!(nome in m.tabelas)) {
       p.push(t.particao
         ? `Tabela ${nome} (partição) está fora do manifesto tabelas.json: partição em esquema exposto também é consultada pela API, então declare uma entrada própria para ela no manifesto (para o teste atacá-la).`

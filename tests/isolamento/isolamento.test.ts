@@ -8,13 +8,13 @@ import { afterAll, describe, expect, it } from 'vitest';
 import type { Client } from 'pg';
 import { analisarCatalogo, compararSomas } from './catalogo';
 import type { Catalogo, Manifesto } from './catalogo';
-import { validarManifesto } from './manifesto';
+import { decidirAlvoDeA, validarManifesto } from './manifesto';
 import { ErroNaoRodou, clienteAnon, conectarCatalogo, criarUsuario, lerAmbiente, naoRodou, textoDoErro } from './ambiente';
 import { rodarAtaques } from './ataques';
 import { controlePositivo, resolverArgsDasFuncoes } from './controle';
 import { compararCatalogos } from './releitura';
 import type { Alvo, Ctx } from './operacoes';
-import { acharAlvo, chavesPrimarias, criarOrganizacao, lerCatalogo, semearTabelas, tirarSomas, vincular } from './semear';
+import { chavesPrimarias, criarOrganizacao, lerCatalogo, procurarAlvo, semearTabelas, tirarSomas, vincular } from './semear';
 import { lerRopa, problemasRopa } from './ropa';
 import { juntarAchados, lerSchemasApi } from './utilitarios';
 
@@ -89,7 +89,13 @@ async function rodar(): Promise<Resultado> {
   const pks = await chavesPrimarias(pg, m);
   const alvos: Record<string, Alvo> = {};
   for (const [tabela, info] of Object.entries(m.tabelas)) {
-    alvos[tabela] = await acharAlvo(pg, tabela, info, pks[tabela], { tenant: tenantA, usuario: membroA.id, membro: membroA.id });
+    const linhaA = await procurarAlvo(pg, tabela, info, pks[tabela], { tenant: tenantA, usuario: membroA.id, membro: membroA.id });
+    // Partição exclusiva por cliente (semControleProprio): A pode não ter linha, desde que B tenha (a semeadura de B continua).
+    const linhaB = linhaA || !info.semControleProprio ? null
+      : await procurarAlvo(pg, tabela, { ...info, alvo: undefined }, pks[tabela], { tenant: tenantB, usuario: donoB.id, membro: membroA.id });
+    const alvo = decidirAlvoDeA(tabela, info, linhaA?.pk ?? null, linhaB !== null);
+    if ('erro' in alvo) throw naoRodou(alvo.erro);
+    alvos[tabela] = { tenant: tenantA, pk: alvo.pk };
   }
   const ctx: Ctx = { m, cat, pg, anon: clienteAnon(env), donoA, membroA, donoB, extra, tenantA, tenantB, alvos, pks, argsFuncoes: {} };
   ctx.argsFuncoes = resolverArgsDasFuncoes(ctx); // uma só resolução, com os valores de A, para o controle e para os ataques

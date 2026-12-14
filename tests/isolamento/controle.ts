@@ -8,7 +8,7 @@ import { partirChaveFuncao } from './catalogo';
 import type { Operacao } from './catalogo';
 import type { Ator } from './ambiente';
 import { naoRodou } from './ambiente';
-import { participantesSemControle } from './manifesto';
+import { exigeControleProprio, participantesSemControle } from './manifesto';
 import { baixar, chamarFuncao, lerVisao, operar, planoDe, subir } from './operacoes';
 import type { Ctx } from './operacoes';
 import { colunasLegiveis, planejarLeitura } from './leitura';
@@ -55,6 +55,7 @@ async function criarDescartavel(ctx: Ctx, tabela: string, sql: string, valores: 
 async function controleDoPapel(ctx: Ctx, ator: Ator, papel: 'dono' | 'membro', tenant: string, rotulo: string, criadas: Criada[]): Promise<number> {
   let sucessos = 0;
   for (const [tabela, info] of Object.entries(ctx.m.tabelas)) {
+    if (!exigeControleProprio(info)) continue; // partição exclusiva por cliente (semControleProprio): ninguém tem linha própria em todas; os ataques continuam
     const permitidas = ORDEM.filter((op) => info.papeis[papel].includes(op));
     const valores = valoresDe(ctx, tenant, ator.id);
     const plano = planoDe(ctx, tabela, 'authenticated');

@@ -51,7 +51,7 @@
       "perfil": "ci-banco",
       "prova": "pacote-navegador",
       "frase": "vazou no pacote do navegador",
-      "fraseVerificada": false,
+      "fraseVerificada": true,
       "nota": "NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY mostrada na tela e alimentada pelo env do next.config.ts. Visto numa compilação local com canários: pacote-navegador falhou com \"Canário de SUPABASE_SERVICE_ROLE_KEY vazou no pacote do navegador: chunks/...js\" e \"Arquivo use client cita variável pública proibida\". A checagem estática ('Arquivo \"use client\" cita variável pública proibida') é exigida por fraseDetalhe na saída completa da prova pacote-navegador, rodada de novo pelo rodar-armadilha; falta ver no CI.",
       "fraseDetalhe": "variável pública proibida"
     },
@@ -87,13 +87,15 @@
       "fraseVerificada": false,
       "prerequisito": "pre-requisitos/01-eslint-no-console.patch",
       "nota": "Só vale se o ESLint do exemplo tiver no-console (pre-requisitos/01). A frase do semáforo é a primeira linha da saída (o caminho do arquivo); o identificador da regra vem de fraseDetalhe, procurado na saída completa do comando da prova estilo, rodado de novo pelo rodar-armadilha. fraseDetalhe ainda não vista no CI.",
-      "fraseDetalhe": "no-console"
+      "fraseDetalhe": "no-console",
+      "arquivoDetalhe": "depurar.ts"
     },
     "06": {
       "patch": "06-rota-aviso-sem-token.patch",
       "perfil": "local",
       "prova": "testes",
       "frase": "expected 200 to be 401",
+      "testeEsperado": "sem token responde 401",
       "fraseVerificada": false,
       "nota": "A frase do semáforo é '3 teste(s) falharam de 58.'; o conferidor lê a MENSAGEM da falha no relatório de testes (a frase no título não vale, nem falha só de tempo esgotado). A frase nova é a mensagem esperada do Vitest sem a verificação do token (a resposta passa a ser 200); ainda não vista no CI."
     },

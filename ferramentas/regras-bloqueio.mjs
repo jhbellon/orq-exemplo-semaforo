@@ -9,6 +9,8 @@ const FERRAMENTAS_COMANDO = new Set(['bash', 'powershell', 'run_command', 'shell
 const CAMPOS_COMANDO = ['command', 'CommandLine', 'cmd'];
 const CAMPOS_CAMINHO = ['file_path', 'path', 'notebook_path', 'AbsolutePath', 'TargetFile', 'SearchPath',
   'DirectoryPath', 'Directory', 'filePath', 'target_file', 'paths', 'Path', 'SearchDirectory'];
+// Campos que nomeiam um arquivo (os de pasta, como Directory e SearchPath, ficam de fora).
+const CAMPOS_ARQUIVO = ['file_path', 'path', 'notebook_path', 'AbsolutePath', 'TargetFile', 'filePath', 'target_file', 'paths', 'Path'];
 const FERRAMENTAS_GLOB = new Set(['glob', 'find_by_name', 'glob_search']);
 // Ferramentas de arquivo conhecidas: sem caminho na entrada não dá para conferir, então a ação é negada.
 const FERRAMENTAS_ARQUIVO = new Set(['read', 'write', 'edit', 'multiedit', 'notebookedit', 'read_file', 'view_file', 'write_file',
@@ -34,7 +36,9 @@ export function avaliarAcao({ ferramenta, entrada }) {
   }
 
   const caminhos = CAMPOS_CAMINHO.flatMap((c) => textos(ent[c]));
-  if (FERRAMENTAS_ARQUIVO.has(nome) && (!objeto || caminhos.length === 0))
+  // Ferramenta de arquivo exige campo de caminho de ARQUIVO (um campo de pasta, como Directory, não vale).
+  const temCaminhoDeArquivo = CAMPOS_ARQUIVO.some((c) => textos(ent[c]).length > 0);
+  if (FERRAMENTAS_ARQUIVO.has(nome) && (!objeto || !temCaminhoDeArquivo))
     return decisao('negar', `A ferramenta "${ferramenta}" chegou sem o caminho do arquivo (ou com a entrada incompleta); não dá para conferir, então fica bloqueada.`);
   const globs = [...textos(ent.glob), ...textos(ent.Includes), ...(FERRAMENTAS_GLOB.has(nome) ? [...textos(ent.pattern), ...textos(ent.Pattern)] : [])];
 
