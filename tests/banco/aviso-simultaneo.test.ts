@@ -90,4 +90,30 @@ describe('aviso de pagamento simultâneo (com banco)', () => {
       await pool.query('delete from public.organizacoes where id = $1', [outra.rows[0].id]);
     }
   }, 60_000);
+
+  it('o valor do pedido muda por outra conexão enquanto o aviso espera: o aviso vê o valor novo e não paga', async () => {
+    const pedidoId = await criarPedido(1000);
+    const aviso = { eventoId: `evt_${randomUUID()}`, tipo: 'PAYMENT_RECEIVED', pedidoId, valorCentavos: 1000 };
+    const outra = await pool.connect();
+    try {
+      await outra.query('begin');
+      await outra.query('update public.pedidos set valor_centavos = 10000 where id = $1', [pedidoId]); // segura o lock da linha
+      const espera = registrarPagamentoCom(pool, aviso);
+      await new Promise((r) => setTimeout(r, 400)); // o aviso já está parado no lock
+      await outra.query('commit');
+      expect(await espera).toEqual({ processado: false, motivo: 'nao_confere' });
+    } finally {
+      outra.release();
+    }
+    expect(await efeitos(pedidoId, aviso.eventoId)).toEqual({ eventos: 0, pagoEm: null, registrados: 0 });
+  }, 60_000);
+
+  it('o mesmo evento repetido com valor certo é "repetido"; com valor errado é "nao_confere"', async () => {
+    const pedidoId = await criarPedido(500);
+    const aviso = { eventoId: `evt_${randomUUID()}`, tipo: 'PAYMENT_RECEIVED', pedidoId, valorCentavos: 500 };
+    expect(await registrarPagamentoCom(pool, aviso)).toEqual({ processado: true });
+    expect(await registrarPagamentoCom(pool, aviso)).toEqual({ processado: false, motivo: 'repetido' });
+    expect(await registrarPagamentoCom(pool, { ...aviso, valorCentavos: 501 })).toEqual({ processado: false, motivo: 'nao_confere' });
+    expect((await efeitos(pedidoId, aviso.eventoId)).registrados).toBe(1);
+  }, 60_000);
 });

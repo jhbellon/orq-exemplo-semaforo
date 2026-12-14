@@ -18,18 +18,30 @@ function canariosEsperados(): string[] {
   });
 }
 
-/** Abre a página, espera todas as respostas terminarem e confere que nenhuma tem canário. Reprova se nada foi examinado. */
+/** Respostas sem corpo por natureza (redirecionamento, sem conteúdo): ler o texto delas falha e isso é esperado. */
+const semCorpo = (status: number): boolean => (status >= 300 && status < 400) || status === 204;
+
+/**
+ * Abre a página, espera todas as respostas terminarem e confere que nenhuma tem canário. Reprova se: o documento principal
+ * não vier com status 200 e corpo não vazio, nenhuma resposta for examinada ou a leitura de alguma resposta falhar sem motivo.
+ */
 async function abrirSemVazar(page: Page, canarios: string[], url: string): Promise<void> {
-  const leituras: Promise<string | null>[] = [];
+  const leituras: Promise<{ url: string; corpo: string | null; erro: string | null }>[] = [];
   page.on('response', (res) => {
     const tipo = res.headers()['content-type'] ?? '';
-    if (!/text|json|javascript/.test(tipo)) return;
-    leituras.push(res.text().catch(() => null)); // resposta sem corpo (redirecionamento) vira null
+    if (!/text|json|javascript/.test(tipo) || semCorpo(res.status())) return;
+    leituras.push(res.text().then((corpo) => ({ url: res.url(), corpo, erro: null }), (e: unknown) => ({ url: res.url(), corpo: null, erro: String(e) })));
   });
-  await page.goto(url);
+  const documento = await page.goto(url);
   await page.waitForLoadState('networkidle');
-  const corpos = (await Promise.all(leituras)).filter((c): c is string => c !== null);
-  expect(corpos.length, 'nenhuma resposta de texto foi examinada').toBeGreaterThan(0);
+  const lidas = await Promise.all(leituras);
+
+  expect(documento, 'a navegação não devolveu resposta').not.toBeNull();
+  expect(documento?.status(), 'status do documento principal').toBe(200);
+  const html = (await documento?.text()) ?? '';
+  expect(html.trim().length, 'o HTML do documento principal veio vazio').toBeGreaterThan(0);
+  expect(lidas.filter((l) => l.erro !== null), 'falha inesperada ao ler uma resposta').toEqual([]);
+  const corpos = [html, ...lidas.map((l) => l.corpo ?? '')];
   for (const corpo of corpos) {
     for (const c of canarios) expect(corpo).not.toContain(c);
   }

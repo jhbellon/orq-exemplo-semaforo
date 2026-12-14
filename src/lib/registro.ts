@@ -23,13 +23,17 @@ const campoSensivel = (chave: string): boolean => {
  * Aplica a máscara em objetos e listas: campo com nome sensível vira `***` (qualquer tipo de valor, até objeto inteiro);
  * nos outros campos, todo texto passa pela máscara de CPF e e-mail e os números ficam como estão.
  */
-export function mascararDados(valor: unknown): unknown {
+export function mascararDados(valor: unknown, caminho: WeakSet<object> = new WeakSet()): unknown {
   if (typeof valor === 'string') return mascararTexto(valor);
-  if (Array.isArray(valor)) return valor.map(mascararDados);
-  if (valor !== null && typeof valor === 'object') {
-    return Object.fromEntries(Object.entries(valor).map(([chave, v]) => [chave, campoSensivel(chave) ? '***' : mascararDados(v)]));
+  if (valor === null || typeof valor !== 'object') return valor;
+  if (caminho.has(valor)) return '[circular]'; // só o caminho atual conta: o mesmo objeto em dois campos não é ciclo
+  caminho.add(valor);
+  try {
+    if (Array.isArray(valor)) return valor.map((v) => mascararDados(v, caminho));
+    return Object.fromEntries(Object.entries(valor).map(([chave, v]) => [chave, campoSensivel(chave) ? '***' : mascararDados(v, caminho)]));
+  } finally {
+    caminho.delete(valor);
   }
-  return valor;
 }
 
 /** Único jeito de escrever no log do servidor: o texto e os dados passam pela máscara antes. */

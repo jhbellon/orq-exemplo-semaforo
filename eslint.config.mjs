@@ -14,6 +14,11 @@ const eslintConfig = defineConfig([
         { name: 'pg', message: 'Acesso ao banco só em src/domains/*/dal.ts.' },
         { name: '@supabase/supabase-js', message: 'Acesso ao banco só em src/domains/*/dal.ts.' },
       ] }],
+      // O mesmo vale para importação dinâmica, que `no-restricted-imports` não vê.
+      'no-restricted-syntax': ['error', {
+        selector: 'ImportExpression[source.value=/^(pg|@supabase\\/supabase-js)($|\\/)/]',
+        message: 'Acesso ao banco só em src/domains/*/dal.ts.',
+      }],
     },
   },
   globalIgnores([

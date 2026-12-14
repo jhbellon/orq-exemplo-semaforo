@@ -18,37 +18,40 @@ function poolDoServidor(): Pool {
 }
 
 /**
- * Grava o evento e, só se o evento era novo, marca o pedido como pago, tudo na mesma transação.
- * O aviso só vale para o pedido cujo valor (em centavos) é igual ao do aviso: valor diferente não grava nada.
- * `insert ... on conflict do nothing returning`: duas chamadas simultâneas com o mesmo evento_id esperam uma pela outra,
- * e só a primeira recebe a linha de volta. A segunda não muda nada.
+ * Confere o valor e, só se bater, grava o evento e marca o pedido como pago, tudo na mesma transação.
+ * 1) `select ... for update` trava o pedido: quem muda o valor ao mesmo tempo espera (ou o aviso espera e vê o valor novo).
+ *    Sem pedido ou com valor diferente: desfaz e não grava nada (`nao_confere`).
+ * 2) `insert ... on conflict do nothing returning`: duas chamadas com o mesmo evento_id esperam uma pela outra, e só a
+ *    primeira recebe a linha de volta. A outra devolve `repetido` e não muda nada.
  */
 export async function registrarPagamentoCom(banco: PoolMinimo, aviso: AvisoPagamento): Promise<Resultado> {
   const conexao = await banco.connect();
   try {
     await conexao.query('begin');
+    const pedido = await conexao.query('select tenant_id, valor_centavos from public.pedidos where id = $1 for update', [aviso.pedidoId]);
+    // O pg devolve bigint como texto; o valor do aviso é inteiro seguro, então a comparação em texto é exata.
+    if (pedido.rowCount !== 1 || String(pedido.rows[0].valor_centavos) !== String(aviso.valorCentavos)) {
+      await conexao.query('rollback');
+      return { processado: false, motivo: 'nao_confere' };
+    }
     const evento = await conexao.query(
-      `insert into public.eventos_pagamento (evento_id, tenant_id, pedido_id, tipo)
-       select $1, p.tenant_id, p.id, $3 from public.pedidos p where p.id = $2 and p.valor_centavos = $4
+      `insert into public.eventos_pagamento (evento_id, tenant_id, pedido_id, tipo) values ($1, $2, $3, $4)
        on conflict (evento_id) do nothing
        returning evento_id`,
-      [aviso.eventoId, aviso.pedidoId, aviso.tipo, aviso.valorCentavos],
+      [aviso.eventoId, pedido.rows[0].tenant_id, aviso.pedidoId, aviso.tipo],
     );
-    const novo = evento.rowCount === 1;
-    let resultado: Resultado = { processado: true };
-    if (!novo) {
-      const confere = await conexao.query('select 1 from public.pedidos where id = $1 and valor_centavos = $2', [aviso.pedidoId, aviso.valorCentavos]);
-      resultado = { processado: false, motivo: confere.rowCount === 1 ? 'repetido' : 'nao_confere' };
-    } else {
-      await conexao.query(
-        `update public.pedidos
-            set pago_em = coalesce(pago_em, now()), pagamentos_registrados = pagamentos_registrados + 1
-          where id = $1`,
-        [aviso.pedidoId],
-      );
+    if (evento.rowCount !== 1) {
+      await conexao.query('rollback');
+      return { processado: false, motivo: 'repetido' };
     }
+    await conexao.query(
+      `update public.pedidos
+          set pago_em = coalesce(pago_em, now()), pagamentos_registrados = pagamentos_registrados + 1
+        where id = $1`,
+      [aviso.pedidoId],
+    );
     await conexao.query('commit');
-    return resultado;
+    return { processado: true };
   } catch (erro) {
     await conexao.query('rollback').catch(() => undefined);
     throw erro;

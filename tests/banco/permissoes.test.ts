@@ -106,6 +106,14 @@ describe('permissões de escrita e limites (com banco)', () => {
       }
     });
 
+    it('o dono apaga pedido; o membro é recusado e a linha continua lá', async () => {
+      const novo = (await pool.query("insert into public.pedidos (tenant_id, valor_centavos, descricao) values ($1, 100, 'para apagar') returning id", [A])).rows[0].id as string;
+      const membro = await como(U.membroA, 'delete from public.pedidos where id = $1', [novo]);
+      expect(membro.codigo === '42501' || membro.linhas === 0, JSON.stringify(membro)).toBe(true);
+      expect((await pool.query('select 1 from public.pedidos where id = $1', [novo])).rowCount).toBe(1);
+      expect(await como(U.donoA, 'delete from public.pedidos where id = $1', [novo])).toEqual({ linhas: 1 });
+    });
+
     it('o servidor (papel do app no banco) continua marcando o pagamento', async () => {
       const r = await comoPostgres('update public.pedidos set pago_em = now(), pagamentos_registrados = 1 where id = $1', [pedidoA]);
       expect(r).toEqual({ linhas: 1 });

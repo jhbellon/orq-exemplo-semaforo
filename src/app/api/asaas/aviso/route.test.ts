@@ -92,13 +92,20 @@ describe('rota de aviso do Asaas', () => {
     expect(registrarPagamento).toHaveBeenCalledWith(expect.objectContaining({ valorCentavos: 1990 }));
   });
 
-  it('valor negativo ou grande demais: 200 sem processar, sem tocar no banco', async () => {
-    const h = { 'asaas-access-token': TOKEN };
-    for (const value of [-10, 1e300]) {
-      const r = await POST(pedido(h, corpo({ payment: { externalReference: PEDIDO, value } })));
-      expect(r.status).toBe(200);
-      expect(await r.json()).toEqual({ ok: true, processado: false });
-    }
+  const h = { 'asaas-access-token': TOKEN };
+  const comValor = (value: number) => pedido(h, corpo({ payment: { externalReference: PEDIDO, value } }));
+
+  it.each([[19.9, 1990], [0.07, 7], [0, 0], [10, 1000], [1.15, 115], [8.2, 820]])('valor %s reais vira %s centavos', async (reais, centavos) => {
+    const r = await POST(comValor(reais));
+    expect(r.status).toBe(200);
+    expect(registrarPagamento).toHaveBeenCalledWith(expect.objectContaining({ valorCentavos: centavos }));
+    expect(Object.is(registrarPagamento.mock.calls[0][0].valorCentavos, -0)).toBe(false);
+  });
+
+  it.each([[-10], [-0.004], [-0.01], [10.004], [1.005], [0.001], [90071992547409.9], [9.1e13], [1e300], [-1e300]])('valor %s é rejeitado com 200 sem processar e sem tocar no banco', async (valor) => {
+    const r = await POST(comValor(valor));
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true, processado: false });
     expect(registrarPagamento).not.toHaveBeenCalled();
   });
 
@@ -113,6 +120,11 @@ describe('rota de aviso do Asaas', () => {
       const r = await POST(pedido({ 'asaas-access-token': TOKEN }));
       expect(r.status).toBe(200);
       expect(await r.json()).toEqual({ ok: true, processado: false });
+      expect(aviso).toHaveBeenCalledWith('valor não confere', { eventoId: 'evt_teste_a' });
+    });
+
+    it('valor rejeitado na rota também registra só "valor não confere" com o eventoId', async () => {
+      await POST(comValor(10.004));
       expect(aviso).toHaveBeenCalledWith('valor não confere', { eventoId: 'evt_teste_a' });
     });
 

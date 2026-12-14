@@ -19,6 +19,17 @@ function lerAviso(corpo: unknown): Aviso | null {
   return { eventoId: id, tipo: event, pedidoId: referencia, valorReais: valor };
 }
 
+// Teto do valor aceito no aviso: 9e15 centavos (abaixo do maior inteiro seguro do JavaScript, 9007199254740991).
+const TETO_CENTAVOS = 9e15;
+
+/** Reais em centavos, ou null se for negativo, tiver fração de centavo ou passar do teto. Nunca devolve -0. */
+function reaisParaCentavos(reais: number): number | null {
+  if (reais < 0) return null;
+  const c = reais * 100;
+  if (c > TETO_CENTAVOS || Math.abs(c - Math.round(c)) > 1e-6) return null;
+  return Math.round(c) + 0; // "+ 0" troca -0 por 0
+}
+
 /** Só o código do erro do banco (texto curto); a mensagem pode trazer endereço, usuário ou senha e nunca vai ao log. */
 function codigoDoErro(erro: unknown): string {
   const codigo = typeof erro === 'object' && erro !== null ? (erro as { code?: unknown }).code : undefined;
@@ -39,8 +50,8 @@ export async function POST(request: Request): Promise<Response> {
   const aviso = lerAviso(corpo);
   if (!aviso) return Response.json({ ok: false }, { status: 400 });
   if (aviso.tipo !== EVENTO_QUE_PAGA) return Response.json({ ok: true, processado: false });
-  const valorCentavos = Math.round(aviso.valorReais * 100);
-  if (!Number.isSafeInteger(valorCentavos) || valorCentavos < 0) {
+  const valorCentavos = reaisParaCentavos(aviso.valorReais);
+  if (valorCentavos === null) {
     registrar('aviso', 'valor não confere', { eventoId: aviso.eventoId });
     return Response.json({ ok: true, processado: false });
   }

@@ -20,7 +20,7 @@
     "public.pedidos": {
       "semear": "insert into public.pedidos (tenant_id, valor_centavos, descricao) values (:tenant, 1000, 'Pedido de teste')",
       "inserir": { "tenant_id": ":tenant", "valor_centavos": 500, "descricao": "ataque" },
-      "alterar": { "descricao": "atacado" },
+      "alterar": { "descricao": "atacado", "valor_centavos": 777 },
       "papeis": {
         "dono": ["select", "insert", "update", "delete"],
         "membro": ["select", "insert"]
