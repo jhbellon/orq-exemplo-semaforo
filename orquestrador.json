@@ -1,0 +1,5 @@
+{
+  "pastasPrivadas": [],
+  "textosProtegidos": [],
+  "modelos": ["gemini", "codex", "claude"]
+}

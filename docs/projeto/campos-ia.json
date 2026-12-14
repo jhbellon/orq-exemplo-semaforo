@@ -1,0 +1,29 @@
+{
+  "_comentario": "Manifesto de minimização LGPD: lista fechada dos únicos campos autorizados a sair do servidor para APIs externas de IA. Qualquer campo novo exige justificativa e revisão.",
+  "versao": "1.0.0",
+  "provedores_autorizados": [
+    {
+      "nome": "Definir no DTE (ex.: Anthropic / Google / OpenAI)",
+      "pais": "EUA",
+      "retencao_zero_e_sem_treino": true,
+      "status_juridico": "[DEPENDE DE ADVOGADO] Validar cláusulas-padrão Res. ANPD 19/2024"
+    }
+  ],
+  "campos_permitidos": [
+    {
+      "campo": "exemplo_texto_anonimizado",
+      "justificativa": "Entrada estritamente necessária para gerar o resultado solicitado pelo usuário",
+      "mascaramento_obrigatorio": "Remover CPF, e-mail, telefone e nomes completos antes do envio"
+    }
+  ],
+  "campos_estritamente_proibidos": [
+    "cpf",
+    "cnpj",
+    "email",
+    "telefone",
+    "endereco",
+    "dados_bancarios",
+    "cartao_credito",
+    "dados_saude_ou_menores_identificaveis"
+  ]
+}

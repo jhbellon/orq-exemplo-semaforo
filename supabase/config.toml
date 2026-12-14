@@ -1,0 +1,28 @@
+# Configuração do Supabase local (supabase start). Escrita à mão, sem o CLI; confira no primeiro CI (ver DECISOES.md).
+project_id = "orq-exemplo-semaforo"
+
+[api]
+enabled = true
+port = 54321
+# Só o esquema public fica exposto pela API. O teste de isolamento lê esta lista.
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 17
+
+[storage]
+enabled = true
+file_size_limit = "50MiB"
+
+[auth]
+enabled = true
+site_url = "http://127.0.0.1:3000"
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+# Sem confirmação por e-mail: o teste cadastra usuários de teste e precisa receber a sessão na hora.
+enable_confirmations = false

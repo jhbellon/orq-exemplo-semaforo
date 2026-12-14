@@ -1,0 +1,26 @@
+{
+  "_comentario": "Parâmetros tributários NUNCA ficam hardcoded no código. Este arquivo deve ser validado e preenchido pelo contador especializado em SaaS antes da 1ª nota real e revisado para o marco IBS/CBS (01/03/2027).",
+  "validado_por_contador": false,
+  "data_validacao": null,
+  "regime_tributario": "SIMPLES_NACIONAL",
+  "provedor_fiscal": "ASAAS_NFSE",
+  "municipio_codigo_ibge": "",
+  "cnae_principal": "",
+  "servico": {
+    "cTribNac": "01.05.01",
+    "nbs": "",
+    "descricao_padrao": "Licenciamento ou cessão de direito de uso de programas de computação (SaaS)"
+  },
+  "reforma_tributaria_2027": {
+    "obrigatorio_a_partir_de": "2027-03-01",
+    "cst": "",
+    "cClassTrib": "",
+    "cIndOp": "",
+    "usar_calculadora_oficial_rfb": true
+  },
+  "certificado_a1": {
+    "armazenado_em": "COFRE_DO_PROVEDOR_FISCAL",
+    "certificate_expires_at": null,
+    "alertar_dias_antes": 30
+  }
+}

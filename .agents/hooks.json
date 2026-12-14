@@ -1,0 +1,16 @@
+{
+  "porteiro": {
+    "PreToolUse": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ../ferramentas/gancho-antigravity.mjs",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

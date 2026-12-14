@@ -1,0 +1,34 @@
+import { defineConfig, globalIgnores } from 'eslint/config';
+import nextVitals from 'eslint-config-next/core-web-vitals';
+import nextTs from 'eslint-config-next/typescript';
+
+const eslintConfig = defineConfig([
+  ...nextVitals,
+  ...nextTs,
+  {
+    // Acesso ao banco só no servidor, dentro de src/domains/*/dal.ts (regra do AGENTS.md do kit).
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/domains/**'],
+    rules: {
+      'no-restricted-imports': ['error', { paths: [
+        { name: 'pg', message: 'Acesso ao banco só em src/domains/*/dal.ts.' },
+        { name: '@supabase/supabase-js', message: 'Acesso ao banco só em src/domains/*/dal.ts.' },
+      ] }],
+    },
+  },
+  globalIgnores([
+    '.next/**',
+    'out/**',
+    'build/**',
+    'next-env.d.ts',
+    // As ferramentas do semáforo vêm do kit e têm os próprios testes (node --test); ESLint, tsc e Vitest não as varrem.
+    'ferramentas/**',
+    '.agents/**',
+    '.claude/**',
+    '.lighthouseci/**',
+    'playwright-report/**',
+    'test-results/**',
+  ]),
+]);
+
+export default eslintConfig;

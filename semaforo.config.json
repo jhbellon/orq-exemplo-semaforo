@@ -1,0 +1,155 @@
+{
+  "variaveisSecretas": [
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "ASAAS_API_KEY",
+    "ASAAS_WEBHOOK_TOKEN"
+  ],
+  "provas": [
+    {
+      "id": "segredos",
+      "titulo": "Filtro de dados pessoais e chaves",
+      "comando": ["node", "ferramentas/filtro-dados-pessoais.mjs", "."],
+      "seFalhar": "vermelho",
+      "perfil": "local"
+    },
+    {
+      "id": "rastreados",
+      "titulo": "Arquivos de segredo rastreados no Git",
+      "comando": ["node", "ferramentas/prova-rastreados.mjs", "."],
+      "seFalhar": "vermelho",
+      "perfil": "local"
+    },
+    {
+      "id": "porteiro",
+      "titulo": "Ganchos de segurança do Claude e do Antigravity",
+      "comando": ["node", "ferramentas/prova-porteiro.mjs", "."],
+      "seFalhar": "vermelho",
+      "perfil": "local"
+    },
+    {
+      "id": "ferramentas",
+      "titulo": "Testes das ferramentas do kit",
+      "comando": ["node", "--test", "ferramentas/*.test.mjs"],
+      "seFalhar": "vermelho",
+      "perfil": "local"
+    },
+    {
+      "id": "tipos",
+      "titulo": "Conferência de tipos (TypeScript)",
+      "comando": ["npm", "exec", "--no", "--", "tsc", "--noEmit"],
+      "seFalhar": "vermelho",
+      "perfil": "local"
+    },
+    {
+      "id": "estilo",
+      "titulo": "Regras de estilo e proibições (ESLint)",
+      "comando": ["npm", "exec", "--no", "--", "eslint", ".", "--max-warnings=0"],
+      "seFalhar": "vermelho",
+      "perfil": "local"
+    },
+    {
+      "id": "tamanho",
+      "titulo": "Limite de 300 linhas por arquivo de código",
+      "comando": ["node", "ferramentas/prova-tamanho.mjs", "."],
+      "seFalhar": "vermelho",
+      "perfil": "local"
+    },
+    {
+      "id": "duplicacao",
+      "titulo": "Código duplicado (jscpd)",
+      "comando": ["npm", "exec", "--no", "--", "jscpd", "--threshold", "5", "--silent", "src"],
+      "seFalhar": "amarelo",
+      "perfil": "local"
+    },
+    {
+      "id": "licencas",
+      "titulo": "Licenças e registro de pacotes (package-lock.json)",
+      "comando": ["node", "ferramentas/prova-licencas.mjs", "package-lock.json"],
+      "seFalhar": "vermelho",
+      "perfil": "local"
+    },
+    {
+      "id": "testes",
+      "titulo": "Testes de regra de negócio (Vitest)",
+      "comando": ["node", "ferramentas/rodar-testes.mjs", "--", "npm", "exec", "--no", "--", "vitest", "run", "--reporter=json", "--outputFile=relatorio-vitest.json", "--relatorio", "relatorio-vitest.json"],
+      "seFalhar": "vermelho",
+      "perfil": "local"
+    },
+    {
+      "id": "piso-ci",
+      "titulo": "Piso de segurança dos workflows do CI",
+      "comando": ["node", "ferramentas/prova-piso-ci.mjs", "."],
+      "seFalhar": "vermelho",
+      "perfil": "local"
+    },
+    {
+      "id": "auditoria",
+      "titulo": "Vulnerabilidades conhecidas (npm audit)",
+      "comando": ["node", "ferramentas/prova-auditoria.mjs"],
+      "seFalhar": "vermelho",
+      "perfil": "ci-app"
+    },
+    {
+      "id": "segredos-historico",
+      "titulo": "Segredos no histórico inteiro do Git (gitleaks)",
+      "comando": ["gitleaks", "detect", "--no-banner", "--redact"],
+      "seFalhar": "vermelho",
+      "perfil": "ci-app"
+    },
+    {
+      "id": "migracoes",
+      "titulo": "Migrações do banco (supabase db reset)",
+      "comando": ["supabase", "db", "reset"],
+      "seFalhar": "vermelho",
+      "perfil": "ci-banco"
+    },
+    {
+      "id": "isolamento",
+      "titulo": "Isolamento entre clientes por catálogo",
+      "comando": ["node", "ferramentas/rodar-testes.mjs", "--", "npm", "exec", "--no", "--", "vitest", "run", "tests/isolamento", "--reporter=json", "--outputFile=relatorio-isolamento.json", "--relatorio", "relatorio-isolamento.json"],
+      "seFalhar": "vermelho",
+      "perfil": "ci-banco",
+      "dependeDe": ["migracoes"]
+    },
+    {
+      "id": "testes-banco",
+      "titulo": "Testes com banco (aviso de pagamento simultâneo)",
+      "comando": ["node", "ferramentas/rodar-testes.mjs", "--", "npm", "exec", "--no", "--", "vitest", "run", "tests/banco", "--reporter=json", "--outputFile=relatorio-banco.json", "--relatorio", "relatorio-banco.json"],
+      "seFalhar": "vermelho",
+      "perfil": "ci-banco",
+      "dependeDe": ["migracoes"]
+    },
+    {
+      "id": "build",
+      "titulo": "Compilação do app (next build com canários)",
+      "comando": ["npm", "exec", "--no", "--", "next", "build"],
+      "seFalhar": "vermelho",
+      "perfil": "ci-banco",
+      "dependeDe": ["migracoes"]
+    },
+    {
+      "id": "pacote-navegador",
+      "titulo": "Canário e segredos fora do pacote do navegador",
+      "comando": ["node", "ferramentas/prova-pacote-navegador.mjs", ".next"],
+      "seFalhar": "vermelho",
+      "perfil": "ci-banco",
+      "dependeDe": ["build"]
+    },
+    {
+      "id": "tela",
+      "titulo": "Testes de tela, acessibilidade e canário (Playwright)",
+      "comando": ["node", "ferramentas/rodar-testes.mjs", "--", "npm", "exec", "--no", "--", "playwright", "test", "--reporter=json", "--relatorio", "relatorio-playwright.json"],
+      "seFalhar": "vermelho",
+      "perfil": "ci-banco",
+      "dependeDe": ["build"]
+    },
+    {
+      "id": "desempenho",
+      "titulo": "Desempenho com orçamento (Lighthouse CI)",
+      "comando": ["npm", "exec", "--no", "--", "lhci", "autorun"],
+      "seFalhar": "amarelo",
+      "perfil": "ci-banco",
+      "dependeDe": ["build"]
+    }
+  ]
+}

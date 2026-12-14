@@ -1,0 +1,91 @@
+# ROPA como Código — Registro de Operações de Tratamento de Dados (LGPD)
+# Toda nova coluna com dados pessoais em migrações SQL deve ser registrada aqui no mesmo PR.
+# Classificações válidas: public | pii | sensitive_pii | financial | legal_retention
+# Exemplo de teste: todos os dados são inventados. O teste de isolamento confere que toda coluna das tabelas expostas está aqui.
+
+projeto: "orq-exemplo-semaforo"
+papel_empresa: "controlador" # controlador | operador | ambos
+enquadramento_pequeno_porte: true # Validar com advogado (Res. ANPD 2/2022)
+dpo_ou_canal_privacidade: "privacidade@example.com"
+revisado_por_advogado: false # Exemplo: nunca foi para clientes reais
+
+tabelas:
+  organizacoes:
+    descricao: "Clientes da plataforma (organizações)"
+    colunas:
+      id:
+        classificacao: "public"
+        base_legal: "execucao_contrato"
+        retencao: "enquanto_conta_ativa"
+      nome:
+        classificacao: "public"
+        base_legal: "execucao_contrato"
+        retencao: "enquanto_conta_ativa"
+
+  membros:
+    descricao: "Vínculo entre usuário e organização, com o papel (dono ou membro)"
+    colunas:
+      id:
+        classificacao: "public"
+        base_legal: "execucao_contrato"
+        retencao: "enquanto_conta_ativa"
+      tenant_id:
+        classificacao: "public"
+        base_legal: "execucao_contrato"
+        retencao: "enquanto_conta_ativa"
+      usuario_id:
+        classificacao: "pii"
+        base_legal: "execucao_contrato"
+        retencao: "anonimizar_90_dias_apos_cancelamento"
+      papel:
+        classificacao: "public"
+        base_legal: "execucao_contrato"
+        retencao: "enquanto_conta_ativa"
+
+  pedidos:
+    descricao: "Pedidos da organização (valor em centavos)"
+    colunas:
+      id:
+        classificacao: "public"
+        base_legal: "execucao_contrato"
+        retencao: "5_anos_obrigatorio"
+      tenant_id:
+        classificacao: "public"
+        base_legal: "execucao_contrato"
+        retencao: "5_anos_obrigatorio"
+      valor_centavos:
+        classificacao: "financial"
+        base_legal: "obrigacao_legal"
+        retencao: "5_anos_obrigatorio"
+      descricao:
+        classificacao: "public"
+        base_legal: "execucao_contrato"
+        retencao: "5_anos_obrigatorio"
+      pago_em:
+        classificacao: "financial"
+        base_legal: "obrigacao_legal"
+        retencao: "5_anos_obrigatorio"
+      pagamentos_registrados:
+        classificacao: "financial"
+        base_legal: "obrigacao_legal"
+        retencao: "5_anos_obrigatorio"
+
+  eventos_pagamento:
+    descricao: "Avisos de pagamento do Asaas, um por evento_id (impede processar duas vezes)"
+    colunas:
+      evento_id:
+        classificacao: "financial"
+        base_legal: "obrigacao_legal"
+        retencao: "5_anos_obrigatorio"
+      tenant_id:
+        classificacao: "public"
+        base_legal: "obrigacao_legal"
+        retencao: "5_anos_obrigatorio"
+      pedido_id:
+        classificacao: "financial"
+        base_legal: "obrigacao_legal"
+        retencao: "5_anos_obrigatorio"
+      tipo:
+        classificacao: "public"
+        base_legal: "obrigacao_legal"
+        retencao: "5_anos_obrigatorio"

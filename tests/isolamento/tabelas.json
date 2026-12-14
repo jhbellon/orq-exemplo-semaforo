@@ -1,0 +1,44 @@
+{
+  "cliente": {
+    "criar": "insert into public.organizacoes (nome) values (:nome) returning id",
+    "vincular": "insert into public.membros (tenant_id, usuario_id, papel) values (:tenant, :usuario, :papel)"
+  },
+  "tabelas": {
+    "public.organizacoes": {
+      "colunaTenant": "id",
+      "inserir": { "nome": "organizacao do ataque" },
+      "alterar": { "nome": "organizacao atacada" },
+      "papeis": { "dono": ["select"], "membro": ["select"] }
+    },
+    "public.membros": {
+      "alvo": { "usuario_id": ":membro" },
+      "inserir": { "tenant_id": ":tenant", "usuario_id": ":usuario", "papel": "dono" },
+      "alterar": { "papel": "dono" },
+      "descartavel": "insert into public.membros (tenant_id, usuario_id, papel) values (:tenant, :extra, 'membro') returning id",
+      "papeis": { "dono": ["select", "update", "delete"], "membro": ["select"] }
+    },
+    "public.pedidos": {
+      "semear": "insert into public.pedidos (tenant_id, valor_centavos, descricao) values (:tenant, 1000, 'Pedido de teste')",
+      "inserir": { "tenant_id": ":tenant", "valor_centavos": 500, "descricao": "ataque" },
+      "alterar": { "descricao": "atacado" },
+      "papeis": {
+        "dono": ["select", "insert", "update", "delete"],
+        "membro": ["select", "insert"]
+      }
+    },
+    "public.eventos_pagamento": {
+      "semear": "insert into public.eventos_pagamento (evento_id, tenant_id, tipo) values (gen_random_uuid()::text, :tenant, 'SEMEADO')",
+      "inserir": { "evento_id": ":uuid", "tenant_id": ":tenant", "tipo": "ataque" },
+      "alterar": { "tipo": "atacado" },
+      "papeis": { "dono": [], "membro": [] }
+    }
+  },
+  "funcoes": {
+    "private.papel_do_usuario": {
+      "papeis": ["authenticated"],
+      "args": { "p_tenant": ":tenant" }
+    }
+  },
+  "bucketsPublicos": [],
+  "storage": [ { "bucket": "anexos", "pasta": ":tenant/" } ]
+}
