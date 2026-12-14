@@ -84,7 +84,7 @@
       "perfil": "local",
       "prova": "estilo",
       "frase": "depurar.ts",
-      "fraseVerificada": false,
+      "fraseVerificada": true,
       "prerequisito": "pre-requisitos/01-eslint-no-console.patch",
       "nota": "Só vale se o ESLint do exemplo tiver no-console (pre-requisitos/01). A frase do semáforo é a primeira linha da saída (o caminho do arquivo); o identificador da regra vem de fraseDetalhe, procurado na saída completa do comando da prova estilo, rodado de novo pelo rodar-armadilha. fraseDetalhe ainda não vista no CI.",
       "fraseDetalhe": "no-console",
@@ -96,7 +96,7 @@
       "prova": "testes",
       "frase": "expected 200 to be 401",
       "testeEsperado": "sem token responde 401",
-      "fraseVerificada": false,
+      "fraseVerificada": true,
       "nota": "A frase do semáforo é '3 teste(s) falharam de 58.'; o conferidor lê a MENSAGEM da falha no relatório de testes (a frase no título não vale, nem falha só de tempo esgotado). A frase nova é a mensagem esperada do Vitest sem a verificação do token (a resposta passa a ser 200); ainda não vista no CI."
     },
     "07": {

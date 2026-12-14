@@ -58,8 +58,8 @@
           "run": "node ferramentas/semaforo.mjs --perfil ci-app --saida resultados-app.json"
         },
         {
-          "name": "Subir Supabase local",
-          "run": "supabase start"
+          "name": "Subir Supabase local (até 3 tentativas: a porta às vezes está ocupada no runner)",
+          "run": "ok=0; for i in 1 2 3; do if supabase start; then ok=1; break; fi; echo \"supabase start falhou (tentativa $i de 3); limpando e tentando de novo\"; supabase stop --no-backup || true; sleep 5; done; [ \"$ok\" = 1 ]"
         },
         {
           "name": "Rodar provas ci-banco, sem armadilha",
@@ -180,8 +180,8 @@
           }
         },
         {
-          "name": "Subir Supabase local",
-          "run": "supabase start"
+          "name": "Subir Supabase local (até 3 tentativas: a porta às vezes está ocupada no runner)",
+          "run": "ok=0; for i in 1 2 3; do if supabase start; then ok=1; break; fi; echo \"supabase start falhou (tentativa $i de 3); limpando e tentando de novo\"; supabase stop --no-backup || true; sleep 5; done; [ \"$ok\" = 1 ]"
         },
         {
           "name": "Aplicar a armadilha, rodar o semáforo e conferir",
