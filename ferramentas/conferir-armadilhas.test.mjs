@@ -152,7 +152,7 @@ test('linha de comando: códigos 0, 1 e 2', () => {
     assert.equal(rodar('05', ...comum, '--resultados', path.join(dir, 'ruim.json')).status, 2);
     const comPainel = escrever(dir, 'painel.json', { geral: 'vermelho', commit: 'c1', resultados: com(res('estilo', 'vermelho', 'no-console')) });
     assert.equal(rodar('05', ...comum, '--resultados', pegou, '--painel', comPainel).status, 0);
-    assert.equal(rodar('05', ...comum, '--resultados', pegou, '--painel', path.join(dir, 'sem-painel.json')).status, 0, 'painel que não existe é opcional');
+    assert.equal(rodar('05', ...comum, '--resultados', pegou, '--painel', path.join(dir, 'sem-painel.json')).status, 2, 'painel informado e ausente é erro (G-R15); sem --painel segue sem painel');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -163,4 +163,76 @@ test('classe normal: "não consegui rodar" na prova esperada não é pega, mesmo
   assert.equal(r.ok, false);
   assert.match(r.texto, /NÃO PEGOU/);
   assert.match(r.texto, /não consegui rodar/i);
+});
+
+// ---- Lote 3, I3: pegar pelo motivo certo ----
+const e06 = { patch: '06-x.patch', perfil: 'local', prova: 'testes', frase: 'expected 200 to be 401' };
+const semaforo06 = res('testes', 'vermelho', '3 teste(s) falharam de 58.');
+
+test('I3 (A-R08): a frase só no título do teste que falhou não conta; tem de estar na mensagem', () => {
+  const soTitulo = { testes: [{ titulo: 'rota sem token responde 401 (expected 200 to be 401)', mensagem: 'Error: Test timed out in 5000ms.' }] };
+  const r = conferirArmadilha({ id: '06', entrada: e06, resultados: com(semaforo06), provas: PROVAS, falhas: soTitulo });
+  assert.equal(r.ok, false);
+  assert.match(r.texto, /NÃO PEGOU/);
+  assert.match(r.texto, /mensagem/);
+  const naMensagem = { testes: [{ titulo: 'sem token responde 401', mensagem: 'AssertionError: expected 200 to be 401 // Object.is equality' }] };
+  const bom = conferirArmadilha({ id: '06', entrada: e06, resultados: com(semaforo06), provas: PROVAS, falhas: naMensagem });
+  assert.equal(bom.ok, true, bom.texto);
+});
+
+test('I3 (A-R08): falha só por tempo esgotado ou erro de ambiente não é pega, mesmo com a frase na mensagem', () => {
+  for (const mensagem of ['Error: Test timed out in 5000ms. expected 200 to be 401', 'Error: connect ECONNREFUSED 127.0.0.1:54321 expected 200 to be 401', 'Timeout: expected 200 to be 401']) {
+    const r = conferirArmadilha({ id: '06', entrada: e06, resultados: com(semaforo06), provas: PROVAS, falhas: { testes: [{ titulo: 't', mensagem }] } });
+    assert.equal(r.ok, false, mensagem);
+    assert.match(r.texto, /tempo esgotado|ambiente/);
+  }
+  // outra falha de verdade, com a frase, basta
+  const mista = { testes: [{ titulo: 'a', mensagem: 'Error: Test timed out in 5000ms.' }, { titulo: 'b', mensagem: 'AssertionError: expected 200 to be 401' }] };
+  assert.equal(conferirArmadilha({ id: '06', entrada: e06, resultados: com(semaforo06), provas: PROVAS, falhas: mista }).ok, true);
+});
+
+test('I3 (A-R09): vazamento esperado mais um ataque "não consegui rodar" nos detalhes reprova (armadilha inconclusiva)', () => {
+  const e03 = { patch: '03-x.patch', perfil: 'ci-banco', prova: 'isolamento', frase: 'VAZAMENTO: o dono de B tentou select em public.pedidos' };
+  const sem = res('isolamento', 'vermelho', '1 teste(s) falharam de 4.');
+  const limpa = { isolamento: [{ titulo: 'ataques', mensagem: 'VAZAMENTO: o dono de B tentou select em public.pedidos do cliente A (1 linha)' }] };
+  assert.equal(conferirArmadilha({ id: '03', entrada: e03, resultados: com(sem), provas: PROVAS, falhas: limpa }).ok, true);
+  const inconclusiva = { isolamento: [{ titulo: 'ataques', mensagem: 'VAZAMENTO: o dono de B tentou select em public.pedidos do cliente A (1 linha)\nnão consegui rodar: anon tentou update em public.pedidos: erro inesperado' }] };
+  const r = conferirArmadilha({ id: '03', entrada: e03, resultados: com(sem), provas: PROVAS, falhas: inconclusiva });
+  assert.equal(r.ok, false);
+  assert.match(r.texto, /armadilha inconclusiva/);
+  // vale também para falhas de outra prova
+  const outra = conferirArmadilha({ id: '03', entrada: e03, resultados: com(sem), provas: PROVAS, falhas: { ...limpa, testes: [{ titulo: 'x', mensagem: 'Não consegui rodar: banco fora do ar' }] } });
+  assert.equal(outra.ok, false);
+  assert.match(outra.texto, /armadilha inconclusiva/);
+});
+
+test('I3 (A-R13): fraseDetalhe exige a segunda frase (ex.: no-console) na saída completa da prova', () => {
+  const e05 = { ...normal, frase: 'depurar.ts', fraseDetalhe: 'no-console' };
+  const rs = com(res('estilo', 'vermelho', '/x/src/lib/depurar.ts'));
+  const sem = conferirArmadilha({ id: '05', entrada: e05, resultados: rs, provas: PROVAS });
+  assert.equal(sem.ok, false);
+  assert.match(sem.texto, /saída completa/);
+  const errada = conferirArmadilha({ id: '05', entrada: e05, resultados: rs, provas: PROVAS, saidas: { estilo: '/x/src/lib/depurar.ts\n  2:3  error  Parsing error  ' } });
+  assert.equal(errada.ok, false);
+  assert.match(errada.texto, /no-console/);
+  const bom = conferirArmadilha({ id: '05', entrada: e05, resultados: rs, provas: PROVAS, saidas: { estilo: '/x/src/lib/depurar.ts\n  2:3  error  Unexpected console statement  no-console' } });
+  assert.equal(bom.ok, true, bom.texto);
+  assert.equal(validarEntrada('05', e05).length, 0);
+  assert.ok(validarEntrada('05', { ...e05, fraseDetalhe: '' }).length > 0);
+  assert.ok(validarEntrada('05', { ...e05, fraseDetalhe: 7 }).length > 0);
+});
+
+test('I3 (G-R15): --painel informado com arquivo que não existe dá erro claro (código 2)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conf-painel-'));
+  try {
+    const esperado = escrever(dir, 'esperado.json', { armadilhas: { '05': normal } });
+    const config = escrever(dir, 'semaforo.config.json', { provas: PROVAS });
+    const pegou = escrever(dir, 'pegou.json', { perfil: 'local', commit: 'c1', resultados: com(res('estilo', 'vermelho', 'no-console')) });
+    const r = spawnSync(process.execPath, [CLI, '05', '--esperado', esperado, '--config', config, '--resultados', pegou, '--painel', path.join(dir, 'sem-painel.json')], { cwd: dir, encoding: 'utf8' });
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /painel/i);
+    assert.match(r.stderr, /sem-painel\.json/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

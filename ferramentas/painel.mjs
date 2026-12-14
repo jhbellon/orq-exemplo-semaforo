@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { ocultarSegredos } from './semaforo.mjs';
 
 const PESO = { pendente: 0, verde: 1, amarelo: 2, bloqueada: 3, vermelho: 4 };
 const CORES_VALIDAS = new Set(Object.keys(PESO));
@@ -76,6 +77,34 @@ export function juntarArquivos(arquivos, commitEsperado) {
   return { resultados: [...mapa.values()], misturado, commit: commitEsperado ?? [...commits][0] ?? 'desconhecido' };
 }
 
+/**
+ * Se existir semaforo.config.json na pasta atual, toda prova cadastrada que não veio nos resultados entra como "pendente":
+ * lista incompleta nunca vira "verde" (fora do CI vira verde-parcial; no CI, vermelho).
+ */
+export function completarComConfig(resultados, pasta = process.cwd()) {
+  const arq = path.join(pasta, 'semaforo.config.json');
+  if (!fs.existsSync(arq)) return resultados;
+  const cfg = JSON.parse(fs.readFileSync(arq, 'utf8'));
+  const provas = Array.isArray(cfg?.provas) ? cfg.provas : [];
+  const presentes = new Set(resultados.map((r) => r?.id));
+  const extras = provas
+    .filter((p) => p && typeof p.id === 'string' && !presentes.has(p.id))
+    .map((p) => ({ id: p.id, titulo: p.titulo ?? p.id, perfil: p.perfil ?? 'local', cor: 'pendente', frase: 'prova ausente dos resultados' }));
+  return [...resultados, ...extras];
+}
+
+/** Esconde segredos (variaveisSecretas do semaforo.config.json da pasta, se houver, e canario-*) nas frases. */
+function ocultarFrases(resultados, pastaConfig) {
+  let nomes = [];
+  try {
+    const cfg = JSON.parse(fs.readFileSync(path.join(pastaConfig, 'semaforo.config.json'), 'utf8'));
+    if (Array.isArray(cfg?.variaveisSecretas)) nomes = cfg.variaveisSecretas;
+  } catch { /* sem config legível: só o padrão canario- */ }
+  return (Array.isArray(resultados) ? resultados : []).map((r) => (
+    r && typeof r.frase === 'string' ? { ...r, frase: ocultarSegredos(r.frase, nomes) } : r
+  ));
+}
+
 /** Monta e grava PAINEL.md, PAINEL.json e o resumo do GitHub a partir de uma lista pronta de resultados. */
 export function gravarPainel({
   resultados,
@@ -86,7 +115,9 @@ export function gravarPainel({
   avisoExtra,
   dirSaida = path.join('docs', 'projeto'),
   resumoGithub = process.env.GITHUB_STEP_SUMMARY,
+  pastaConfig = process.cwd(),
 }) {
+  resultados = ocultarFrases(resultados, pastaConfig);
   const painel = montarPainel(resultados, {
     commit,
     data: new Date().toISOString(),
@@ -119,7 +150,8 @@ export function gerarPainel({
   dirSaida = path.join('docs', 'projeto'),
   resumoGithub = process.env.GITHUB_STEP_SUMMARY,
 }) {
-  const { resultados, misturado } = juntarArquivos(arquivos, commit);
+  const { resultados: lidos, misturado } = juntarArquivos(arquivos, commit);
+  const resultados = completarComConfig(lidos);
   return gravarPainel({
     resultados,
     commit,

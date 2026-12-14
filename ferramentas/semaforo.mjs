@@ -34,6 +34,20 @@ function executarComando(comando) {
   return { codigo: r.status, erro: r.error?.message, saida };
 }
 
+/**
+ * Troca por *** o valor de cada variável secreta que exista no ambiente (valor com 6 caracteres ou mais)
+ * e qualquer palavra que comece com "canario-". Não deixa segredo ir parar em frase, artefato ou painel.
+ */
+export function ocultarSegredos(texto, nomes = [], env = process.env) {
+  let saida = String(texto ?? '');
+  const valores = (Array.isArray(nomes) ? nomes : [])
+    .map((n) => env?.[n])
+    .filter((v) => typeof v === 'string' && v.length >= 6)
+    .sort((a, b) => b.length - a.length);
+  for (const v of valores) saida = saida.split(v).join('***');
+  return saida.replace(/canario-\S*/gi, '***');
+}
+
 function primeiraLinha(texto) {
   return String(texto ?? '').split(/\r?\n/).map((l) => l.trim()).find(Boolean) ?? '';
 }
@@ -49,9 +63,9 @@ function fraseDaFalha(texto) {
 /**
  * Roda as provas de um perfil, respeitando `dependeDe` e `seFalhar`.
  * @param {Array<{ id: string, titulo: string, comando: string[], seFalhar: 'vermelho'|'amarelo', perfil: string, dependeDe?: string[] }>} provas
- * @param {{ perfil: string, executar?: (cmd: string[]) => { codigo: number|null, erro?: string, saida?: string } }} opcoes
+ * @param {{ perfil: string, variaveisSecretas?: string[], env?: object, executar?: (cmd: string[]) => { codigo: number|null, erro?: string, saida?: string } }} opcoes
  */
-export function rodarProvas(provas, { perfil, executar = executarComando }) {
+export function rodarProvas(provas, { perfil, executar = executarComando, variaveisSecretas = [], env = process.env }) {
   if (!PERFIS_VALIDOS.has(perfil)) throw new Error(`Perfil inválido: "${perfil}". Use local, ci-app ou ci-banco.`);
   if (!Array.isArray(provas) || provas.length === 0) throw new Error('Configuração sem provas cadastradas.');
   const resultados = [];
@@ -77,6 +91,7 @@ export function rodarProvas(provas, { perfil, executar = executarComando }) {
         }
       }
     }
+    res = { ...res, frase: ocultarSegredos(res.frase, variaveisSecretas, env) };
     resultados.push(res);
     porId.set(p.id, res);
   }
@@ -99,7 +114,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   } else {
     try {
       const cfg = JSON.parse(fs.readFileSync(path.resolve(arqConfig), 'utf8'));
-      const resultados = rodarProvas(cfg.provas ?? [], { perfil });
+      const resultados = rodarProvas(cfg.provas ?? [], { perfil, variaveisSecretas: cfg.variaveisSecretas ?? [] });
       const registro = { perfil, commit: commitAtual(process.cwd()), data: new Date().toISOString(), resultados };
       fs.mkdirSync(path.dirname(path.resolve(saida)), { recursive: true });
       fs.writeFileSync(path.resolve(saida), JSON.stringify(registro, null, 2) + '\n', 'utf8');

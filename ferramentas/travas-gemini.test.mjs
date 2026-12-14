@@ -150,7 +150,10 @@ test('montarSettings construir: escreve só na cópia, nega a raiz protegida e o
   assert.equal(s.enableTerminalSandbox, true);
   assert.deepEqual(s.permissions.allow, ['read_file(/Temp/gemini-x/copia)', 'write_file(/Temp/gemini-x/copia)', 'command(regex:npm (test|run lint))', 'command(npm install)']);
   assert.deepEqual(s.permissions.deny, ['write_file(/Users)', 'write_file(/Temp/gemini-x/copia/.git)', 'mcp(*)',
-    'command(git ' + 'push)', 'command(npm publish)', 'command(rm)', 'command(del)', 'command(rd)', 'command(Remove-Item)', 'command(format)', 'command(docker)']);
+    'command(git ' + 'push)', 'command(npm publish)', 'command(rm)', 'command(del)', 'command(rd)', 'command(Remove-Item)', 'command(format)', 'command(docker)',
+    // P10 (Tarefa 11): a mesma lista na forma regex, que casa o comando com argumentos
+    'command(regex:^git push(\\s.*)?$)', 'command(regex:^npm publish(\\s.*)?$)', 'command(regex:^rm(\\s.*)?$)', 'command(regex:^del(\\s.*)?$)',
+    'command(regex:^rd(\\s.*)?$)', 'command(regex:^Remove-Item(\\s.*)?$)', 'command(regex:^format(\\s.*)?$)', 'command(regex:^docker(\\s.*)?$)']);
   assert.ok(!JSON.stringify(s).includes('command(*)'));
 });
 test('montarSettings construir: sem comandos, nenhum comando é liberado', () => {
@@ -168,4 +171,27 @@ test('validarComandos: prefixos proibidos, curinga e formato errado dão erro; o
     'command(regex:.*)', 'command(regex:(rm|ls))', 'command()', 'read_file(*)'];
   for (const c of ruins) assert.throws(() => validarComandos([c]), /comando|command/i, c);
   assert.deepEqual(validarComandos(['command(regex:node --test.*)', 'command(npm install)', '', '  ']), ['command(regex:node --test.*)', 'command(npm install)']);
+});
+
+test('P10: as proibições do modo construir também saem na forma regex, que casa o comando com argumentos', () => {
+  const s = montarSettings({ copia: COPIA, modo: 'construir', raizProtegida: 'C:\\Users' });
+  const deny = s.permissions.deny;
+  const regras = deny.filter((x) => x.startsWith('command(regex:')).map((x) => new RegExp(x.slice('command(regex:'.length, -1)));
+  const nega = (cmd) => regras.some((re) => re.test(cmd));
+  assert.ok(deny.includes('command(regex:^git push(\\s.*)?$)'), 'forma regex do envio ao remoto');
+  assert.ok(deny.includes('command(git ' + 'push)'), 'a forma simples continua');
+  for (const c of ['git ' + 'push', 'git ' + 'push origin main', 'npm publish --tag x', 'rm -rf x', 'rm', 'del x', 'rd /s x', 'Remove-Item x -Recurse',
+    'format c:', 'docker run x']) assert.ok(nega(c), c);
+  for (const c of ['git status', 'rmdir x', 'node --test', 'npm install', 'echo format']) assert.ok(!nega(c), c);
+});
+test('P10: validarComandos recusa regex que libera comando proibido, tem | aberto na raiz ou operadores de shell sem âncora', () => {
+  const ruins = ['command(regex:git .*)', 'command(regex:node|git ' + 'push)', 'command(regex:npm .*)', 'command(regex:node --test|rm x)',
+    'command(regex:node --test; rm x)', 'command(regex:npm test && npm publish)', 'command(regex:npm test || rm x)', 'command(regex:npm test `x`)',
+    'command(regex:npm test $(x))', 'command(regex:npm test \\| rm x)', 'command(regex:npm test()', 'command(regex:r\\w+ x)'];
+  for (const c of ruins) assert.throws(() => validarComandos([c]), /comando|command|recusad/i, c);
+});
+test('P10: validarComandos continua aceitando o uso normal', () => {
+  const bons = ['command(node --test)', 'command(regex:npm install.*)', 'command(regex:npm (test|run lint))', 'command(regex:^node --test.*$)',
+    'command(regex:node --test.*)', 'command(npm install)', 'command(regex:^npm test && npm run lint$)'];
+  assert.deepEqual(validarComandos(bons), bons);
 });

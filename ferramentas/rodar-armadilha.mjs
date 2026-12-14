@@ -8,6 +8,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { conferirArquivos, validarEntrada } from './conferir-armadilhas.mjs';
+import { resolverComando } from './semaforo.mjs';
 
 class ErroNaoRodou extends Error {}
 const falhar = (msg) => { throw new ErroNaoRodou(msg); };
@@ -45,6 +46,20 @@ function lerEntrada(pasta, id) {
   return { entrada, arq };
 }
 
+/**
+ * Saída completa da prova `id` (o semáforo guarda só a primeira linha). Roda de novo o comando dela na árvore com o patch aplicado;
+ * é daí que sai, por exemplo, o identificador da regra `no-console` do ESLint. Sem a prova na configuração, falha ("não consegui rodar").
+ */
+function saidaCompletaDaProva(raiz, config, id) {
+  const prova = (config.provas ?? []).find((p) => p.id === id);
+  if (!prova || !Array.isArray(prova.comando) || prova.comando.length === 0) falhar(`a prova ${id} não está no semaforo.config.json; não dá para pedir a saída completa dela`);
+  const [prog, ...args] = prova.comando;
+  const { bin, args: resolvidos } = resolverComando(prog, args);
+  const r = spawnSync(bin, resolvidos, { cwd: raiz, encoding: 'utf8', shell: false, maxBuffer: 64 * 1024 * 1024 });
+  if (r.error) falhar(`não consegui rodar a saída completa da prova ${id}: ${r.error.message}`);
+  return `${r.stdout ?? ''}\n${r.stderr ?? ''}`;
+}
+
 /** Roda a armadilha `id` na pasta. Devolve o código de saída e escreve o texto pelo `escrever`. */
 export function rodarArmadilha({ id, pasta, saida, escrever = console.log, resumoGithub = process.env.GITHUB_STEP_SUMMARY }) {
   const raiz = path.resolve(pasta);
@@ -78,7 +93,14 @@ export function rodarArmadilha({ id, pasta, saida, escrever = console.log, resum
     if (pn.status !== 0 && pn.status !== 1) falhar(`o painel não foi gerado: ${(pn.stderr || pn.stdout).trim()}`);
     escrever(`Painel: ${(pn.stdout || '').trim().split(/\r?\n/)[0]}`);
 
-    const r = conferirArquivos({ id, esperado: arq, resultados, painel: path.join(dir, 'PAINEL.json'), config: path.join(raiz, 'semaforo.config.json'), raiz });
+    const configCaminho = path.join(raiz, 'semaforo.config.json');
+    const saidas = {};
+    if (entrada.fraseDetalhe !== undefined) {
+      let cfg;
+      try { cfg = JSON.parse(fs.readFileSync(configCaminho, 'utf8')); } catch (e) { falhar(`não consegui ler ${configCaminho}: ${e.message}`); }
+      saidas[entrada.prova] = saidaCompletaDaProva(raiz, cfg, entrada.prova);
+    }
+    const r = conferirArquivos({ id, esperado: arq, resultados, painel: path.join(dir, 'PAINEL.json'), config: configCaminho, raiz, saidas });
     escrever(r.texto);
     if (resumoGithub) fs.appendFileSync(resumoGithub, `### ${r.texto.split('\n')[0]}\n\n\`\`\`\n${r.texto}\n\`\`\`\n\n`, 'utf8');
     return r.codigo;

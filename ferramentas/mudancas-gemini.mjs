@@ -5,7 +5,7 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { ehCaminhoSegredo } from './caminho-segredo.mjs';
-import { executar } from './filtro-dados-pessoais.mjs';
+import { executar, leiturasDeTexto } from './filtro-dados-pessoais.mjs';
 
 /** Git na cópia sem rodar nada que o Gemini possa ter plantado no .git (fsmonitor, ganchos). `vazia` é uma pasta vazia fora da cópia. */
 const git = (cwd, args, vazia, opcoes = {}) => execFileSync('git', ['-c', 'core.autocrlf=false', '-c', 'core.quotepath=off', '-c', 'core.fsmonitor=false', '-c', `core.hooksPath=${vazia}`, ...args],
@@ -25,7 +25,7 @@ export function filtrar(caminho) {
 
 const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 
-/** Resumo de .git/config, de tudo em .git/hooks e de .git/info/attributes: o que o Gemini não pode mexer. */
+/** Resumo de .git/config, de tudo em .git/hooks e de tudo em .git/info (attributes, exclude...): o que o Gemini não pode mexer. */
 export function fotografarGit(copia) {
   const g = path.join(copia, '.git');
   const ler = (p) => (fs.existsSync(p) ? sha(fs.readFileSync(p)) : null);
@@ -38,7 +38,16 @@ export function fotografarGit(copia) {
     }
   };
   andar(path.join(g, 'hooks'), '');
-  return { config: ler(path.join(g, 'config')), hooks: hooks.sort(), hooksExiste: fs.existsSync(path.join(g, 'hooks')), attributes: ler(path.join(g, 'info', 'attributes')) };
+  const info = [];
+  const andarInfo = (d, rel) => {
+    if (!fs.existsSync(d)) return;
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) andarInfo(path.join(d, e.name), r); else info.push(`${r}:${ler(path.join(d, e.name))}`);
+    }
+  };
+  andarInfo(path.join(g, 'info'), '');
+  return { config: ler(path.join(g, 'config')), hooks: hooks.sort(), hooksExiste: fs.existsSync(path.join(g, 'hooks')), attributes: ler(path.join(g, 'info', 'attributes')), info: info.sort() };
 }
 
 /** Algum trecho do caminho (dentro da cópia) é link simbólico ou junção? */
@@ -88,8 +97,12 @@ export function aplicarApagar(copia) {
  */
 export function coletarMudancas(copia, { base = 'HEAD' } = {}) {
   const info = path.join(copia, '.git', 'info');
-  fs.mkdirSync(info, { recursive: true });
   const exc = path.join(info, 'exclude');
+  for (const alvo of [path.join(copia, '.git'), info, exc]) {
+    let st; try { st = fs.lstatSync(alvo); } catch { continue; } // ainda não existe: será criado por nós
+    if (st.isSymbolicLink()) throw new Error(`Recusei: "${path.relative(copia, alvo).replace(/\\/g, '/')}" é um link simbólico ou junção; não escrevo por ele.`);
+  }
+  fs.mkdirSync(info, { recursive: true });
   const atual = fs.existsSync(exc) ? fs.readFileSync(exc, 'utf8') : '';
   fs.writeFileSync(exc, `${atual}${atual && !atual.endsWith('\n') ? '\n' : ''}${EXCLUIDOS.join('\n')}\n`);
   const vazia = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-hooks-vazia-'));
@@ -134,7 +147,7 @@ export function conferirMudancas(copia, arquivos, { protegidos, escopo = [], tex
       const f = filtrar(completo);
       if (f.codigo !== 0) { problemas.push(`O filtro achou dado pessoal ou chave (ou não leu) em ${caminho}.`); continue; }
       if (textos.length) {
-        if (['utf8', 'latin1'].some((c) => { const t = normalizar(buf.toString(c)); return textos.some((x) => t.includes(x)); })) {
+        if (leiturasDeTexto(buf).some((bruto) => { const t = normalizar(bruto); return textos.some((x) => t.includes(x)); })) {
           problemas.push(`A mudança traz texto protegido do projeto: ${caminho}`); continue;
         }
       }

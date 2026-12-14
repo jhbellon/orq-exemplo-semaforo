@@ -4,13 +4,28 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
+const FERRAMENTAS_DO_PLANO = ['Read', 'Edit', 'Write', 'Grep', 'Glob', 'Bash', 'PowerShell'];
+
+/** Matcher do Claude Code: ausente, vazio ou "*" casa tudo; senão é uma expressão que precisa casar o nome inteiro da ferramenta. */
+function ferramentasSemCobertura(matcher) {
+  if (matcher === undefined || matcher === '' || matcher === '*') return [];
+  if (typeof matcher !== 'string') return [...FERRAMENTAS_DO_PLANO];
+  let re;
+  try { re = new RegExp('^(?:' + matcher + ')$'); } catch { return [...FERRAMENTAS_DO_PLANO]; }
+  return FERRAMENTAS_DO_PLANO.filter((f) => !re.test(f));
+}
+
 function conferirClaude(raiz) {
   const arq = path.join(raiz, '.claude', 'settings.json');
   if (!fs.existsSync(arq)) return 'Falta .claude/settings.json.';
   const cfg = JSON.parse(fs.readFileSync(arq, 'utf8'));
-  const ganchos = (cfg?.hooks?.PreToolUse ?? []).flatMap((g) => g.hooks ?? []);
-  const alvo = ganchos.find((h) => h.command === 'node' && Array.isArray(h.args) && h.args[0]);
+  const grupos = cfg?.hooks?.PreToolUse ?? [];
+  const ehAlvo = (h) => h.command === 'node' && Array.isArray(h.args) && h.args[0];
+  const grupo = grupos.find((g) => (g.hooks ?? []).some(ehAlvo));
+  const alvo = (grupo?.hooks ?? []).find(ehAlvo);
   if (!alvo) return 'Falta o gancho PreToolUse do Claude em .claude/settings.json.';
+  const semCobertura = ferramentasSemCobertura(grupo.matcher);
+  if (semCobertura.length) return 'O matcher do gancho do Claude (' + JSON.stringify(grupo.matcher) + ') não cobre: ' + semCobertura.join(', ') + '.';
   if (alvo.onFailure !== 'block') return 'O gancho do Claude precisa ter onFailure: "block".';
   const script = path.resolve(alvo.args[0].replace('${CLAUDE_PROJECT_DIR}', raiz));
   if (!fs.existsSync(script)) return `O gancho do Claude não existe: ${script}`;

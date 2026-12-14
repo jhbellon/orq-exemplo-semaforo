@@ -219,7 +219,11 @@ export function analisarCatalogo(c: Catalogo, m: ManifestoLido): string[] {
       continue;
     }
     if (!t.rls) p.push(`Tabela ${nome} está sem RLS ligada.${t.particao ? ' (partição)' : ''}`);
-    if (!t.particao && !(nome in m.tabelas)) p.push(`Tabela ${nome} está fora do manifesto tabelas.json.`);
+    if (!(nome in m.tabelas)) {
+      p.push(t.particao
+        ? `Tabela ${nome} (partição) está fora do manifesto tabelas.json: partição em esquema exposto também é consultada pela API, então declare uma entrada própria para ela no manifesto (para o teste atacá-la).`
+        : `Tabela ${nome} está fora do manifesto tabelas.json.`);
+    }
   }
   for (const nome of Object.keys(m.tabelas)) {
     if (!nomesNoCatalogo.has(nome)) p.push(`O manifesto lista ${nome}, que não existe nos esquemas expostos.`);

@@ -73,3 +73,19 @@ test('montarPular: privado, texto protegido (utf8 e latin1) e gancho; conta os p
   const sem = montarPular(regras, { semGancho: false });
   assert.equal(sem('.agents/hooks.json', Buffer.from('{}')), false);
 });
+
+test('P8: texto protegido em UTF-16 (com e sem BOM) e UTF-8 com BOM também exclui o arquivo', () => {
+  const regras = { pastasPrivadas: ['privado'], textosProtegidos: ['Texto Fixo'] };
+  const pular = montarPular(regras);
+  const texto = 'conteúdo com TEXTO fixo no meio';
+  const le = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(texto, 'utf16le')]);
+  const be = Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(texto, 'utf16le').swap16()]);
+  const utf8Bom = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(texto, 'utf8')]);
+  assert.equal(pular('a.txt', Buffer.from(texto, 'utf8')), true, 'UTF-8 simples (já valia)');
+  assert.equal(pular('b.txt', le), true, 'UTF-16 LE com BOM');
+  assert.equal(pular('c.txt', be), true, 'UTF-16 BE com BOM');
+  assert.equal(pular('d.txt', utf8Bom), true, 'UTF-8 com BOM');
+  assert.equal(pular('e.txt', Buffer.from(texto, 'utf16le')), true, 'UTF-16 LE sem BOM');
+  const limpo = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('nada a ver', 'utf16le')]);
+  assert.equal(pular('f.txt', limpo), false, 'UTF-16 sem o texto continua liberado');
+});

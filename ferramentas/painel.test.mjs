@@ -101,3 +101,56 @@ test('CLI: --fatia --ci, --commit sem valor e --dir --ci saem com código 2', ()
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('S3: resultados.json com só 1 prova verde (e semaforo.config.json com mais provas) não gera geral verde', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'painel-s3-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'semaforo.config.json'), JSON.stringify({
+      provas: [
+        { id: 'a', titulo: 'a', perfil: 'local', seFalhar: 'vermelho' },
+        { id: 'b', titulo: 'b', perfil: 'local', seFalhar: 'vermelho' },
+        { id: 'c', titulo: 'c', perfil: 'ci-banco', seFalhar: 'vermelho' },
+      ],
+    }));
+    const f1 = path.join(dir, 'resultados.json');
+    fs.writeFileSync(f1, JSON.stringify({ resultados: [res('a', 'verde')] }));
+    let r = spawnSync(process.execPath, [CLI, f1, '--commit', 'aaa111'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    let p = JSON.parse(fs.readFileSync(path.join(dir, 'docs', 'projeto', 'PAINEL.json'), 'utf8'));
+    assert.notEqual(p.geral, 'verde');
+    assert.equal(p.geral, 'verde-parcial');
+    assert.equal(p.resultados.length, 3);
+    // no CI, prova ausente vira vermelho
+    r = spawnSync(process.execPath, [CLI, f1, '--commit', 'aaa111', '--ci'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(r.status, 1);
+    p = JSON.parse(fs.readFileSync(path.join(dir, 'docs', 'projeto', 'PAINEL.json'), 'utf8'));
+    assert.equal(p.geral, 'vermelho');
+    // todas presentes e verdes continua verde
+    fs.writeFileSync(f1, JSON.stringify({ resultados: [res('a', 'verde'), res('b', 'verde'), res('c', 'verde')] }));
+    r = spawnSync(process.execPath, [CLI, f1, '--commit', 'aaa111', '--ci'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    p = JSON.parse(fs.readFileSync(path.join(dir, 'docs', 'projeto', 'PAINEL.json'), 'utf8'));
+    assert.equal(p.geral, 'verde');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('S4: o painel também esconde valor de variável secreta e canario- vindos de um resultados.json antigo', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'painel-s4-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'semaforo.config.json'), JSON.stringify({
+      variaveisSecretas: ['VAR_SECRETA_INVENTADA'],
+      provas: [{ id: 'a', titulo: 'a', perfil: 'local', seFalhar: 'vermelho' }],
+    }));
+    const f1 = path.join(dir, 'resultados.json');
+    fs.writeFileSync(f1, JSON.stringify({ commit: 'aaa111', resultados: [res('a', 'vermelho', 'Error: valor-inventado-7788 e canario-xyz')] }));
+    const r = spawnSync(process.execPath, [CLI, f1, '--commit', 'aaa111'], {
+      cwd: dir, encoding: 'utf8', env: { ...process.env, VAR_SECRETA_INVENTADA: ['valor', 'inventado', '7788'].join('-') },
+    });
+    assert.equal(r.status, 1);
+    const tudo = r.stdout + r.stderr
+      + fs.readFileSync(path.join(dir, 'docs', 'projeto', 'PAINEL.json'), 'utf8')
+      + fs.readFileSync(path.join(dir, 'docs', 'projeto', 'PAINEL.md'), 'utf8');
+    assert.doesNotMatch(tudo, /valor-inventado-7788|canario-xyz/);
+    assert.match(tudo, /\*\*\*/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

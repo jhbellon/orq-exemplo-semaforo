@@ -70,8 +70,7 @@ test('coletarMudancas: com base, o que foi salvo (commit) dentro da cópia conti
 }));
 test('fotografarGit: muda quando config, hooks ou attributes mudam, e só então', () => copia((c) => {
   const a = fotografarGit(c);
-  grava(c, '.git/info/exclude', 'x');
-  assert.deepEqual(fotografarGit(c), a);
+  // P9 (Tarefa 11): .git/info/exclude agora faz parte da foto (a premissa antiga, de que ele ficava de fora, caiu); o caso novo está no teste P9.
   fs.appendFileSync(path.join(c, '.git', 'config'), '[core]\n\tfsmonitor = x\n');
   assert.notDeepEqual(fotografarGit(c), a);
   const b = fotografarGit(c);
@@ -164,3 +163,38 @@ test('N7: APAGAR.txt recusa trecho com : (NTFS stream) ou terminado em ponto ou 
     assert.ok(fs.existsSync(path.join(c, 'README.md')), linha);
   }
 }));
+
+test('P9: fotografarGit inclui .git/info/exclude e qualquer outro arquivo de .git/info', () => copia((c) => {
+  const a = fotografarGit(c);
+  grava(c, '.git/info/exclude', 'dist/\n');
+  const b = fotografarGit(c);
+  assert.notDeepEqual(b, a, 'mudar o exclude muda a foto');
+  assert.deepEqual(fotografarGit(c), b, 'sem mudança, a foto é a mesma');
+  grava(c, '.git/info/outro', 'x');
+  assert.notDeepEqual(fotografarGit(c), b, 'outro arquivo em info também conta');
+}));
+test('P9: coletarMudancas recusa .git/info que seja junção, antes de escrever fora da cópia', () => {
+  const fora = fs.mkdtempSync(path.join(os.tmpdir(), 'mg-fora-'));
+  try {
+    copia((c) => {
+      fs.rmSync(path.join(c, '.git', 'info'), { recursive: true, force: true });
+      fs.symlinkSync(fora, path.join(c, '.git', 'info'), 'junction');
+      assert.throws(() => coletarMudancas(c), /link|junç/i);
+      assert.deepEqual(fs.readdirSync(fora), [], 'nada foi escrito fora da cópia');
+    });
+  } finally { fs.rmSync(fora, { recursive: true, force: true }); }
+});
+test('P9: coletarMudancas recusa .git/info/exclude que seja link de arquivo, sem mexer no alvo', (t) => {
+  const fora = fs.mkdtempSync(path.join(os.tmpdir(), 'mg-fora-'));
+  try {
+    const alvo = path.join(fora, 'alvo.txt');
+    fs.writeFileSync(alvo, 'intocado\n');
+    copia((c) => {
+      fs.mkdirSync(path.join(c, '.git', 'info'), { recursive: true });
+      fs.rmSync(path.join(c, '.git', 'info', 'exclude'), { force: true });
+      try { fs.symlinkSync(alvo, path.join(c, '.git', 'info', 'exclude'), 'file'); } catch (e) { t.skip(`sem permissão para criar link de arquivo (${e.code})`); return; }
+      assert.throws(() => coletarMudancas(c), /link|junç/i);
+      assert.equal(fs.readFileSync(alvo, 'utf8'), 'intocado\n');
+    });
+  } finally { fs.rmSync(fora, { recursive: true, force: true }); }
+});

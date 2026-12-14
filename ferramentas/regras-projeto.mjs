@@ -1,6 +1,7 @@
 // Regras de cada projeto para o chamar-gemini, lidas de <raiz>/orquestrador.json. Só módulos nativos do Node.
 import fs from 'node:fs';
 import path from 'node:path';
+import { leiturasDeTexto } from './filtro-dados-pessoais.mjs';
 
 const PASTAS_PADRAO = ['privado', 'historico', 'materiais/locais'];
 const FAMILIAS = ['gemini', 'codex', 'claude'];
@@ -79,7 +80,7 @@ export function montarPular(regras, { semGancho = false, contador } = {}) {
   return (rel, conteudo) => {
     let pula = caminhoEhPrivado(rel, regras.pastasPrivadas) || (semGancho && comBarra(rel) === '.agents/hooks.json');
     if (!pula && textos.length) {
-      pula = ['utf8', 'latin1'].some((cod) => { const t = normalizar(conteudo.toString(cod)); return textos.some((x) => t.includes(x)); });
+      pula = leiturasDeTexto(conteudo).some((bruto) => { const t = normalizar(bruto); return textos.some((x) => t.includes(x)); });
     }
     if (pula && contador) contador.n++;
     return pula;
