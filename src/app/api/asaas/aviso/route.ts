@@ -19,15 +19,17 @@ function lerAviso(corpo: unknown): Aviso | null {
   return { eventoId: id, tipo: event, pedidoId: referencia, valorReais: valor };
 }
 
-// Teto do valor aceito no aviso: 9e15 centavos (abaixo do maior inteiro seguro do JavaScript, 9007199254740991).
-const TETO_CENTAVOS = 9e15;
+// Teto do valor aceito: 1e13 centavos (R$ 100 bilhões). Até aí `reais * 100` ainda é exato o bastante para arredondar sem juntar
+// valores vizinhos (acima de ~9e13 reais dois valores de 2 casas viram o mesmo double). Não é o teto do banco (9007199254740991).
+const TETO_CENTAVOS = 1e13;
 
-/** Reais em centavos, ou null se for negativo, tiver fração de centavo ou passar do teto. Nunca devolve -0. */
+/**
+ * Reais em centavos, ou null se for negativo, passar do teto ou não for um valor de no máximo 2 casas (o double lido tem de ser
+ * o mais próximo de um valor com 2 casas: `Number(v.toFixed(2)) === v`). Nunca devolve -0.
+ */
 function reaisParaCentavos(reais: number): number | null {
-  if (reais < 0) return null;
-  const c = reais * 100;
-  if (c > TETO_CENTAVOS || Math.abs(c - Math.round(c)) > 1e-6) return null;
-  return Math.round(c) + 0; // "+ 0" troca -0 por 0
+  if (reais < 0 || reais * 100 > TETO_CENTAVOS || Number(reais.toFixed(2)) !== reais) return null;
+  return Math.round(reais * 100) + 0; // "+ 0" troca -0 por 0
 }
 
 /** Só o código do erro do banco (texto curto); a mensagem pode trazer endereço, usuário ou senha e nunca vai ao log. */

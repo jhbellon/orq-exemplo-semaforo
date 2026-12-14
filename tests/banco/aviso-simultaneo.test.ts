@@ -20,6 +20,17 @@ async function efeitos(pedidoId: string, eventoId: string) {
   return { eventos: eventos.rows[0].n as number, pagoEm: pedido.rows[0].pago_em as Date | null, registrados: pedido.rows[0].pagamentos_registrados as number };
 }
 
+/** Sonda o `pg_stat_activity` (por outra conexão do pool) até haver uma sessão esperando lock num `for update`; falha clara em 5 s. */
+async function esperarSessaoNoLock(): Promise<void> {
+  const limite = Date.now() + 5000;
+  while (Date.now() < limite) {
+    const r = await pool.query("select 1 from pg_stat_activity where wait_event_type = 'Lock' and query ilike '%for update%' and pid <> pg_backend_pid()");
+    if (r.rowCount) return;
+    await new Promise((ok) => setTimeout(ok, 25));
+  }
+  throw new Error('nenhuma sessão ficou esperando lock num "for update" em 5 s: o aviso não trava o pedido antes de conferir o valor');
+}
+
 describe('aviso de pagamento simultâneo (com banco)', () => {
   beforeAll(async () => {
     pool = new Pool({ connectionString: lerAmbiente().DB_URL, max: 10 });
@@ -99,10 +110,11 @@ describe('aviso de pagamento simultâneo (com banco)', () => {
       await outra.query('begin');
       await outra.query('update public.pedidos set valor_centavos = 10000 where id = $1', [pedidoId]); // segura o lock da linha
       const espera = registrarPagamentoCom(pool, aviso);
-      await new Promise((r) => setTimeout(r, 400)); // o aviso já está parado no lock
+      await esperarSessaoNoLock(); // só segue quando o aviso está mesmo parado no `for update`
       await outra.query('commit');
       expect(await espera).toEqual({ processado: false, motivo: 'nao_confere' });
     } finally {
+      await outra.query('rollback').catch(() => undefined); // se o teste falhou na espera, não deixa a transação aberta
       outra.release();
     }
     expect(await efeitos(pedidoId, aviso.eventoId)).toEqual({ eventos: 0, pagoEm: null, registrados: 0 });

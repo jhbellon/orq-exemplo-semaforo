@@ -95,14 +95,14 @@ describe('rota de aviso do Asaas', () => {
   const h = { 'asaas-access-token': TOKEN };
   const comValor = (value: number) => pedido(h, corpo({ payment: { externalReference: PEDIDO, value } }));
 
-  it.each([[19.9, 1990], [0.07, 7], [0, 0], [10, 1000], [1.15, 115], [8.2, 820]])('valor %s reais vira %s centavos', async (reais, centavos) => {
+  it.each([[19.9, 1990], [0.07, 7], [0, 0], [10, 1000], [1.15, 115], [8.2, 820], [-0, 0], [134217728.02, 13421772802], [99999999999.99, 9999999999999]])('valor %s reais vira %s centavos', async (reais, centavos) => {
     const r = await POST(comValor(reais));
     expect(r.status).toBe(200);
     expect(registrarPagamento).toHaveBeenCalledWith(expect.objectContaining({ valorCentavos: centavos }));
     expect(Object.is(registrarPagamento.mock.calls[0][0].valorCentavos, -0)).toBe(false);
   });
 
-  it.each([[-10], [-0.004], [-0.01], [10.004], [1.005], [0.001], [90071992547409.9], [9.1e13], [1e300], [-1e300]])('valor %s é rejeitado com 200 sem processar e sem tocar no banco', async (valor) => {
+  it.each([[-10], [-0.004], [-0.01], [10.004], [1.005], [0.001], [90071992547409.9], [9.1e13], [1e300], [-1e300], [89999999999999.99], [89999999999999.98], [100000000000.01]])('valor %s é rejeitado com 200 sem processar e sem tocar no banco', async (valor) => {
     const r = await POST(comValor(valor));
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ ok: true, processado: false });
