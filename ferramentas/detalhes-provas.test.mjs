@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { textoDasFalhas, lerDetalhes } from './detalhes-provas.mjs';
+import { textoDasFalhas, lerDetalhes, falhasDosTestes, lerFalhas } from './detalhes-provas.mjs';
 import { conferirArmadilha } from './conferir-armadilhas.mjs';
 
 const vitest = {
@@ -76,4 +76,39 @@ test('conferir: a frase esperada pode vir do relatório de testes quando a frase
   assert.match(com.texto, /relatório de testes/);
   const errada = conferirArmadilha({ id: '02', entrada: { ...entrada, frase: 'bucket público' }, resultados, provas: [], detalhes: { isolamento: textoDasFalhas(vitest) } });
   assert.equal(errada.ok, false);
+});
+
+test('falhasDosTestes: separa título e mensagem de cada teste que falhou (Vitest e Playwright)', () => {
+  const v = falhasDosTestes(vitest);
+  assert.equal(v.length, 1);
+  assert.match(v[0].titulo, /a descoberta pelo catálogo/);
+  assert.doesNotMatch(v[0].mensagem, /a descoberta pelo catálogo/);
+  assert.match(v[0].mensagem, /sem RLS ligada/);
+  const p = falhasDosTestes(playwright);
+  assert.equal(p.length, 1);
+  assert.equal(p[0].titulo, 'sem Supabase configurado');
+  assert.match(p[0].mensagem, /canario-ci-abc/);
+  assert.doesNotMatch(p[0].mensagem, /\u001b/);
+  assert.deepEqual(falhasDosTestes(null), []);
+  assert.deepEqual(falhasDosTestes({ qualquer: 1 }), []);
+});
+
+test('lerFalhas: devolve as falhas separadas por prova e ignora relatório ausente, torto ou sem falha', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'falhas-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'relatorio-isolamento.json'), JSON.stringify(vitest));
+    fs.writeFileSync(path.join(dir, 'relatorio-torto.json'), '{ quebrado');
+    const provas = [
+      { id: 'isolamento', comando: ['x', '--relatorio', 'relatorio-isolamento.json'] },
+      { id: 'testes', comando: ['x', '--relatorio', 'relatorio-vitest.json'] },
+      { id: 'torta', comando: ['--relatorio', 'relatorio-torto.json'] },
+      { id: 'estilo', comando: ['eslint', '.'] },
+    ];
+    const f = lerFalhas({ raiz: dir, provas });
+    assert.equal(f.isolamento.length, 1);
+    assert.match(f.isolamento[0].mensagem, /sem RLS ligada/);
+    assert.deepEqual(Object.keys(f), ['isolamento']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

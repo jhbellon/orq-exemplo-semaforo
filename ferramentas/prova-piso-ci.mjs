@@ -97,6 +97,14 @@ function conferirEstruturaSemaforo(caminho, wf, projeto, problemas) {
   const temPushMain = gatilhos.includes('push')
     && (!pushCfg || !Array.isArray(pushCfg.branches) || pushCfg.branches.includes('main'));
   if (!temPushMain) problemas.push(`${caminho}: falta o gatilho "push" na branch "main".`);
+  // Filtros que fariam o semáforo deixar de rodar na main ou em PRs (S7).
+  for (const gatilho of ['push', 'pull_request']) {
+    const cfg = onVal && typeof onVal === 'object' && !Array.isArray(onVal) ? onVal[gatilho] : undefined;
+    if (!cfg || typeof cfg !== 'object') continue;
+    for (const filtro of ['branches-ignore', 'paths', 'paths-ignore', 'tags', 'tags-ignore']) {
+      if (Object.hasOwn(cfg, filtro)) problemas.push(`${caminho}: o gatilho "${gatilho}" não pode ter o filtro "${filtro}" (o semáforo precisa rodar em toda mudança).`);
+    }
+  }
 
   const jobs = wf.jobs ?? {};
   for (const obrigatorio of ['semaforo', 'banco', 'painel']) {

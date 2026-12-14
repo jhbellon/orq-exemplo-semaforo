@@ -127,3 +127,41 @@ test('a frase de uma prova vermelha é a linha de erro quando um aviso vem antes
   assert.equal(por.semErro, 'N testes falharam de M');
   assert.equal(por.palavraSolta, 'terror de verdade');
 });
+
+test('S4: valor de variável secreta do ambiente e palavras canario- viram *** na frase (rodarProvas e CLI)', () => {
+  const SEGREDO = 'valor-inventado-7788';
+  const prova = { id: 'p', titulo: 'p', comando: ['x'], seFalhar: 'vermelho', perfil: 'local' };
+  const executar = () => ({ codigo: 1, saida: `ERROR: falha ao conectar com ${SEGREDO} e canario-abc123 e curto abc` });
+  const r = rodarProvas([prova], {
+    perfil: 'local', executar,
+    variaveisSecretas: ['VAR_SECRETA_INVENTADA', 'VAR_CURTA_INVENTADA', 'VAR_AUSENTE_INVENTADA'],
+    env: { VAR_SECRETA_INVENTADA: SEGREDO, VAR_CURTA_INVENTADA: 'abc' },
+  });
+  assert.doesNotMatch(r[0].frase, /valor-inventado-7788/);
+  assert.doesNotMatch(r[0].frase, /canario-abc123/);
+  assert.match(r[0].frase, /\*\*\*/);
+  assert.match(r[0].frase, /curto abc/, 'valor com menos de 6 caracteres não é trocado');
+
+  // também na frase de "não consegui rodar"
+  const r2 = rodarProvas([prova], {
+    perfil: 'local', executar: () => ({ codigo: 2, saida: `canario-zzz9 ${SEGREDO}` }),
+    variaveisSecretas: ['VAR_SECRETA_INVENTADA'], env: { VAR_SECRETA_INVENTADA: SEGREDO },
+  });
+  assert.doesNotMatch(r2[0].frase, /canario-zzz9|valor-inventado-7788/);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sem-s4-'));
+  try {
+    const cfg = path.join(dir, 'semaforo.config.json');
+    const saida = path.join(dir, 'resultados.json');
+    fs.writeFileSync(cfg, JSON.stringify({
+      variaveisSecretas: ['VAR_SECRETA_INVENTADA'],
+      provas: [{ id: 'p1', titulo: 'Falha', comando: [process.execPath, '-e', 'console.error("Error: usei " + process.env.VAR_SECRETA_INVENTADA + " canario-qwe"); process.exit(1)'], seFalhar: 'vermelho', perfil: 'local' }],
+    }));
+    const env = { ...process.env, VAR_SECRETA_INVENTADA: SEGREDO };
+    const rr = spawnSync(process.execPath, [CLI, '--perfil', 'local', '--saida', saida, '--config', cfg], { cwd: dir, encoding: 'utf8', env });
+    assert.equal(rr.status, 1);
+    const texto = fs.readFileSync(saida, 'utf8');
+    assert.doesNotMatch(texto, /valor-inventado-7788|canario-qwe/);
+    assert.match(JSON.parse(texto).resultados[0].frase, /\*\*\*/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

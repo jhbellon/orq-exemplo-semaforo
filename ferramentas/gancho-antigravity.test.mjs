@@ -56,3 +56,24 @@ test('cwd da entrada: link que aponta para .env é negado', (t) => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('P6: read_file sem caminho (entrada {}): deny', () => {
+  esperaDecisao(rodar(json('read_file', {})), 'deny');
+});
+
+test('P6: sem cwd na entrada (ou cwd inválido) o gancho usa a raiz do projeto, não a pasta do processo', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ga raiz-'));
+  try {
+    fs.writeFileSync(path.join(dir, '.env'), 'CANARIO=canario-teste-0001');
+    const busca = (extra) => spawnSync(process.execPath, [GANCHO], { cwd: dir, encoding: 'utf8', input: json('grep_search', { Query: 'x' }, extra) });
+    // Na pasta do processo (com .env) a busca perguntaria; na raiz do projeto (sem segredo) fica em silêncio.
+    for (const extra of [{}, { cwd: path.join(dir, 'nao-existe') }, { cwd: 42 }]) {
+      const r = busca(extra);
+      assert.equal(r.status, 0);
+      assert.equal(r.stdout, '', `sem aviso com ${JSON.stringify(extra)}`);
+    }
+    esperaDecisao(busca({ cwd: dir }), 'ask');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

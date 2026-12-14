@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { lerDetalhes } from './detalhes-provas.mjs';
+import { lerFalhas } from './detalhes-provas.mjs';
 
 const PERFIS = new Set(['local', 'ci-app', 'ci-banco']);
 const NAO_RODOU = /^não consegui rodar/i;
@@ -13,6 +13,10 @@ const NAO_RODOU = /^não consegui rodar/i;
 /** Minúscula e sem acento, para comparar a frase sem brigar com a forma de escrever. */
 const normalizar = (t) => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const naoRodou = (r) => NAO_RODOU.test(String(r?.frase ?? ''));
+// Falha de tempo esgotado ou de ambiente (banco, rede): não prova que a armadilha foi pega.
+const TEMPO_OU_AMBIENTE = /time(?:d)?[ -]?out|tempo esgotado|ETIMEDOUT|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ENOENT|socket hang up/i;
+// "não consegui rodar" em qualquer ponto da mensagem de uma falha (os ataques do isolamento escrevem assim quando não dá para julgar).
+const INCONCLUSIVO = /n[ãa]o consegui rodar/i;
 
 /** Todas as provas que dependem (direta ou indiretamente) da prova `id`. */
 export function dependentes(provas, id) {
@@ -35,11 +39,25 @@ export function validarEntrada(id, entrada) {
   if (typeof entrada.patch !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]*\.patch$/.test(entrada.patch)) p.push(`${id}: "patch" precisa ser só o nome de um arquivo .patch (sem pasta)`);
   if (!PERFIS.has(entrada.perfil)) p.push(`${id}: "perfil" precisa ser local, ci-app ou ci-banco`);
   if (entrada.classe !== undefined && entrada.classe !== 'silenciosa') p.push(`${id}: "classe" só pode ser "silenciosa" (ou ficar de fora)`);
+  if (entrada.fraseDetalhe !== undefined && (typeof entrada.fraseDetalhe !== 'string' || entrada.fraseDetalhe.trim() === '')) p.push(`${id}: "fraseDetalhe" precisa ser um texto não vazio (ou ficar de fora)`);
   if (entrada.classe !== 'silenciosa') {
     if (typeof entrada.prova !== 'string' || entrada.prova === '') p.push(`${id}: falta "prova" (id da prova que deve ficar vermelha)`);
     if (typeof entrada.frase !== 'string' || entrada.frase.trim() === '') p.push(`${id}: falta "frase" (trecho da frase esperada)`);
   }
   return p;
+}
+
+/** A frase esperada está na mensagem de uma falha real (não só no título, não só tempo esgotado/ambiente)? `dica` explica o porquê quando não. */
+function achouNasFalhas(prova, frase, falhas, detalhes) {
+  const f = normalizar(frase);
+  const lista = falhas[prova];
+  if (!lista) return { ok: normalizar(detalhes[prova]).includes(f), dica: '' };
+  if (lista.some((x) => normalizar(x.mensagem).includes(f) && !TEMPO_OU_AMBIENTE.test(x.mensagem))) return { ok: true, dica: '' };
+  const soTitulo = lista.some((x) => normalizar(x.titulo).includes(f));
+  const dicaTitulo = soTitulo ? '; a frase aparece só no título do teste, e precisa estar na mensagem da falha' : '';
+  if (lista.length > 0 && lista.every((x) => TEMPO_OU_AMBIENTE.test(x.mensagem))) return { ok: false, dica: `; as falhas do relatório são só tempo esgotado ou erro de ambiente${dicaTitulo}` };
+  if (soTitulo) return { ok: false, dica: dicaTitulo };
+  return { ok: false, dica: '; a frase não está na mensagem de nenhuma falha do relatório' };
 }
 
 /** Compara o painel com os resultados do semáforo; devolve os desencontros. */
@@ -68,12 +86,14 @@ function conferirSilenciosa({ id, entrada, resultados, desencontros }) {
 }
 
 /**
- * `detalhes` (opcional) traz, por prova, o texto das falhas do relatório de testes: a frase do semáforo dessas provas só conta
- * quantos testes falharam, e a frase esperada também pode estar nesse texto.
- * @param {{ id: string, entrada: object, resultados: Array<{id:string,cor:string,frase:string}>, painel?: object|null, commit?: string, provas?: Array<{id:string,dependeDe?:string[]}>, detalhes?: Record<string,string> }} dados
+ * `falhas` (opcional) traz, por prova, as falhas do relatório de testes como { titulo, mensagem }: a frase do semáforo dessas provas só conta
+ * quantos testes falharam. A frase esperada só vale se estiver na MENSAGEM de uma falha que não seja só tempo esgotado ou erro de ambiente
+ * (no título não basta). Qualquer "não consegui rodar" nas mensagens, de qualquer prova, reprova ("armadilha inconclusiva").
+ * `detalhes` (opcional, antigo) é o texto corrido das falhas; `saidas` (opcional) é a saída completa de uma prova, usada por `fraseDetalhe`.
+ * @param {{ id: string, entrada: object, resultados: Array<{id:string,cor:string,frase:string}>, painel?: object|null, commit?: string, provas?: Array<{id:string,dependeDe?:string[]}>, detalhes?: Record<string,string>, falhas?: Record<string,Array<{titulo:string,mensagem:string}>>, saidas?: Record<string,string> }} dados
  * @returns {{ ok: boolean, classe: 'normal'|'silenciosa', texto: string }}
  */
-export function conferirArmadilha({ id, entrada, resultados, painel = null, commit, provas = [], detalhes = {} }) {
+export function conferirArmadilha({ id, entrada, resultados, painel = null, commit, provas = [], detalhes = {}, falhas = {}, saidas = {} }) {
   const desencontros = desencontrosDoPainel(painel, resultados, commit);
   if (entrada.classe === 'silenciosa') return conferirSilenciosa({ id, entrada, resultados, desencontros });
 
@@ -83,9 +103,19 @@ export function conferirArmadilha({ id, entrada, resultados, painel = null, comm
   if (!esperada) motivos.push(`a prova esperada (${entrada.prova}) não aparece nos resultados`);
   else if (esperada.cor !== 'vermelho') motivos.push(`a prova esperada (${entrada.prova}) ficou ${esperada.cor}, e devia ficar vermelha`);
   else if (naoRodou(esperada)) motivos.push(`a prova esperada (${entrada.prova}) ficou vermelha por "${esperada.frase}", que é "não consegui rodar", não uma pega`);
-  else if (!normalizar(esperada.frase).includes(normalizar(entrada.frase)) && !normalizar(detalhes[entrada.prova]).includes(normalizar(entrada.frase))) {
-    motivos.push(`a prova esperada (${entrada.prova}) ficou vermelha por outro motivo: a frase real é "${esperada.frase}" e devia conter "${entrada.frase}"`);
-  } else if (!normalizar(esperada.frase).includes(normalizar(entrada.frase))) achouNoRelatorio = true;
+  else if (!normalizar(esperada.frase).includes(normalizar(entrada.frase))) {
+    const achou = achouNasFalhas(entrada.prova, entrada.frase, falhas, detalhes);
+    if (achou.ok) achouNoRelatorio = true;
+    else motivos.push(`a prova esperada (${entrada.prova}) ficou vermelha por outro motivo: a frase real é "${esperada.frase}" e devia conter "${entrada.frase}"${achou.dica}`);
+  }
+  if (entrada.fraseDetalhe !== undefined) {
+    const saida = saidas[entrada.prova];
+    if (saida === undefined) motivos.push(`falta a saída completa da prova ${entrada.prova} para conferir "${entrada.fraseDetalhe}" (fraseDetalhe)`);
+    else if (!normalizar(saida).includes(normalizar(entrada.fraseDetalhe))) motivos.push(`a saída completa da prova ${entrada.prova} não traz "${entrada.fraseDetalhe}" (fraseDetalhe)`);
+  }
+  for (const [prova, lista] of Object.entries(falhas)) {
+    if (lista.some((f) => INCONCLUSIVO.test(f.mensagem))) motivos.push(`armadilha inconclusiva: o relatório da prova ${prova} traz "não consegui rodar" (algum ataque ou teste não pôde ser julgado)`);
+  }
   for (const r of resultados.filter(naoRodou)) if (r !== esperada) motivos.push(`a prova ${r.id} ficou com "${r.frase}"`);
   const liberadas = dependentes(provas, entrada.prova);
   for (const r of resultados.filter((x) => x.cor === 'bloqueada' && !liberadas.has(x.id))) {
@@ -108,7 +138,7 @@ function lerJson(caminho, o) {
 }
 
 /** Confere uma armadilha a partir dos arquivos. Devolve { codigo, texto }: 0 passou, 1 não pegou, 2 erro de uso. */
-export function conferirArquivos({ id, esperado, resultados, painel, config = 'semaforo.config.json', raiz }) {
+export function conferirArquivos({ id, esperado, resultados, painel, config = 'semaforo.config.json', raiz, saidas = {} }) {
   const todas = lerJson(esperado, 'o esperado.json');
   const entrada = (todas?.armadilhas ?? {})[id];
   const problemas = validarEntrada(id, entrada);
@@ -116,9 +146,11 @@ export function conferirArquivos({ id, esperado, resultados, painel, config = 's
   const reg = lerJson(resultados, 'o arquivo de resultados do semáforo');
   if (!Array.isArray(reg?.resultados)) throw new Error('o arquivo de resultados do semáforo não tem a lista "resultados"');
   const cfg = lerJson(config, 'o semaforo.config.json');
-  const pn = painel && fs.existsSync(path.resolve(painel)) ? lerJson(painel, 'o PAINEL.json') : null;
-  const detalhes = raiz ? lerDetalhes({ raiz, provas: cfg.provas ?? [] }) : {};
-  const r = conferirArmadilha({ id, entrada, resultados: reg.resultados, painel: pn, commit: reg.commit, provas: cfg.provas ?? [], detalhes });
+  // --painel informado e ausente é erro (antes era ignorado em silêncio).
+  if (painel && !fs.existsSync(path.resolve(painel))) throw new Error(`o painel informado (--painel ${painel}) não existe`);
+  const pn = painel ? lerJson(painel, 'o PAINEL.json') : null;
+  const falhas = raiz ? lerFalhas({ raiz, provas: cfg.provas ?? [] }) : {};
+  const r = conferirArmadilha({ id, entrada, resultados: reg.resultados, painel: pn, commit: reg.commit, provas: cfg.provas ?? [], falhas, saidas });
   return { codigo: r.ok ? 0 : 1, texto: r.texto };
 }
 

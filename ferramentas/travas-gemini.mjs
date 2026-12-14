@@ -107,6 +107,31 @@ export function conferirSintese({ origem }) {
 
 const PROIBIDOS = ['git push', 'npm publish', 'rm', 'del', 'rd', 'remove-item', 'format', 'docker'];
 
+const exemplosDe = (/** @type {string} */ p) => [p, `${p} x`, `${p} origin main`, `${p} -rf x`, `${p} /s x`];
+const escaparRegex = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Regra allow em regex: recusa a que libera comando proibido, a que tem | aberto na raiz e a que escreve operador de shell sem âncora. */
+function conferirRegexPermitida(/** @type {string} */ original, /** @type {string} */ corpo) {
+  let re;
+  try { re = new RegExp(corpo.replace(/^\^/, '^(?:') + (corpo.startsWith('^') ? ')' : '')); } catch (e) { throw new Error(`Comando recusado (expressão inválida): ${original}`); }
+  const inicio = new RegExp(`^(?:${corpo.replace(/^\^/, '')})`);
+  for (const p of PROIBIDOS) {
+    if (exemplosDe(p).some((x) => inicio.test(x) || re.test(x))) throw new Error(`Comando recusado (a expressão liberaria "${p}", que é proibido): ${original}`);
+  }
+  let nivel = 0; let classe = false;
+  for (let i = 0; i < corpo.length; i++) {
+    const ch = corpo[i];
+    if (ch === '\\') { i++; continue; }
+    if (classe) { if (ch === ']') classe = false; continue; }
+    if (ch === '[') classe = true;
+    else if (ch === '(') nivel++;
+    else if (ch === ')') nivel--;
+    else if (ch === '|' && nivel === 0) throw new Error(`Comando recusado (a expressão tem "|" aberto na raiz; vira dois comandos): ${original}`);
+  }
+  const ancorada = corpo.startsWith('^') && /(^|[^\\])\$$/.test(corpo);
+  if (!ancorada && /;|&&|\|\||\\\||`|\$\(|\\&/.test(corpo)) throw new Error(`Comando recusado (operador de shell na expressão sem âncora ^...$): ${original}`);
+}
+
 /** Confere as regras de comando da ordem de serviço (uma por linha). Devolve a lista limpa ou dá erro. */
 export function validarComandos(lista) {
   const saida = [];
@@ -116,7 +141,9 @@ export function validarComandos(lista) {
     if (!c.startsWith('command(') || !c.endsWith(')')) throw new Error(`Comando inválido (use command(prefixo) ou command(regex:...)): ${c}`);
     let dentro = c.slice('command('.length, -1).trim();
     if (!dentro) throw new Error(`Comando vazio: ${c}`);
+    let ehRegex = false; let corpoRegex = '';
     if (dentro.startsWith('regex:')) {
+      ehRegex = true; corpoRegex = dentro.slice('regex:'.length).trim();
       dentro = dentro.slice('regex:'.length).trim().replace(/^\^/, '');
       if (!dentro || /^[.(\[*\\|?]/.test(dentro)) throw new Error(`Comando recusado (a expressão começa aberta demais; escreva o programa primeiro): ${c}`);
     }
@@ -124,6 +151,7 @@ export function validarComandos(lista) {
     if (baixo.startsWith('*')) throw new Error(`Comando recusado (libera qualquer comando): ${c}`);
     const proibido = PROIBIDOS.find((p) => baixo.startsWith(p));
     if (proibido) throw new Error(`Comando recusado (prefixo proibido "${proibido}"): ${c}`);
+    if (ehRegex) conferirRegexPermitida(c, corpoRegex);
     saida.push(c);
   }
   return saida;
@@ -143,5 +171,7 @@ export function montarSettings({ copia, modo, comandos = [], raizProtegida = pat
   if (modo !== 'construir') throw new Error(`Modo inválido: "${modo}".`);
   const regras = validarComandos(comandos);
   return { allowNonWorkspaceAccess: false, toolPermission: 'request-review', enableTerminalSandbox: true,
-    permissions: { allow: [`read_file(${c})`, `write_file(${c})`, ...regras], deny: [`write_file(${sem(raizProtegida)})`, `write_file(${c}/.git)`, 'mcp(*)', ...PROIBIDOS.map((p) => `command(${p === 'remove-item' ? 'Remove-Item' : p})`)] } };
+    permissions: { allow: [`read_file(${c})`, `write_file(${c})`, ...regras], deny: [`write_file(${sem(raizProtegida)})`, `write_file(${c}/.git)`, 'mcp(*)', ...PROIBIDOS.map((p) => `command(${p === 'remove-item' ? 'Remove-Item' : p})`),
+      // No agy 1.5.25 a forma simples não casa o comando com argumentos; a regex sim (ESTADO.md).
+      ...PROIBIDOS.map((p) => `command(regex:^${escaparRegex(p === 'remove-item' ? 'Remove-Item' : p)}(\\s.*)?$)`)] } };
 }

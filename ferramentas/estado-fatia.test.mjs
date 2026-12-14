@@ -232,7 +232,7 @@ test('CLI: evento verde exige PAINEL.json do commit atual (critica só verde; n�
     fs.writeFileSync(arq, cab({ estado: 'SEMAFORO', critica: 'nao' }));
     fs.writeFileSync(painel, JSON.stringify({ commit: head, geral: 'vermelho' }));
     assert.equal(rodar('verde', painel).status, 1);
-    fs.writeFileSync(painel, JSON.stringify({ commit: head, geral: 'verde-parcial' }));
+    fs.writeFileSync(painel, JSON.stringify({ commit: head, geral: 'verde-parcial', resultados: [{ id: 'p1', cor: 'verde' }] })); // S3: painel não crítico precisa trazer as provas locais
     assert.equal(rodar('verde', painel).status, 0);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

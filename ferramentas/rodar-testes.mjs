@@ -9,12 +9,13 @@ import { resolverComando } from './semaforo.mjs';
 export function lerContagemRelatorio(obj) {
   if (!obj || typeof obj !== 'object') return null;
   const montar = (total, passaram, falhas, pulados) => (
-    [total, passaram, falhas, pulados].every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0)
+    [total, passaram, falhas, pulados].every((n) => Number.isInteger(n) && n >= 0) && passaram + falhas + pulados === total
       ? { total, passaram, falhas, pulados } : null
   );
   if (typeof obj.numTotalTests === 'number') {
     const falhas = Number(obj.numFailedTests ?? 0);
     const pulados = Number(obj.numPendingTests ?? 0) + Number(obj.numTodoTests ?? 0);
+    if (typeof obj.numFailedTests !== 'number') return null; // relatório incompleto
     const passaram = typeof obj.numPassedTests === 'number' ? obj.numPassedTests : obj.numTotalTests - falhas - pulados;
     return montar(obj.numTotalTests, passaram, falhas, pulados);
   }
@@ -30,14 +31,14 @@ export function lerContagemRelatorio(obj) {
   if (typeof obj.total === 'number') {
     const falhas = Number(obj.falhas ?? 0);
     const pulados = Number(obj.pulados ?? 0);
-    const passaram = typeof obj.passaram === 'number' ? obj.passaram : obj.total - falhas - pulados;
-    return montar(obj.total, passaram, falhas, pulados);
+    if (typeof obj.passaram !== 'number') return null;
+    return montar(obj.total, obj.passaram, falhas, pulados);
   }
   if (typeof obj.tests === 'number') {
     const falhas = Number(obj.failures ?? 0);
     const pulados = Number(obj.skipped ?? 0);
-    const passaram = typeof obj.passed === 'number' ? obj.passed : obj.tests - falhas - pulados;
-    return montar(obj.tests, passaram, falhas, pulados);
+    if (typeof obj.passed !== 'number') return null;
+    return montar(obj.tests, obj.passed, falhas, pulados);
   }
   return null;
 }
@@ -77,7 +78,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       let contagem = null;
       try { contagem = lerContagemRelatorio(JSON.parse(fs.readFileSync(arq, 'utf8'))); } catch { contagem = null; }
       if (!contagem || contagem.total <= 0) {
-        console.error(`Relatório ilegível ou com zero testes executados (${relatorio}).`);
+        console.error(`Relatório ilegível, inconsistente (passaram + falhas + pulados diferente do total) ou com zero testes executados (${relatorio}).`);
         process.exitCode = 2;
       } else if (contagem.falhas > 0 || r.status !== 0) {
         console.log(`${contagem.falhas} teste(s) falharam de ${contagem.total}.`);

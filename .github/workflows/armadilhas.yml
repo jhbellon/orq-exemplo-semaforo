@@ -40,7 +40,7 @@
         },
         {
           "name": "Instalar gitleaks v8.30.1",
-          "run": "curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o /tmp/gitleaks.tar.gz && tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks && sudo mv /tmp/gitleaks /usr/local/bin/gitleaks"
+          "run": "curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o /tmp/gitleaks.tar.gz && echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gitleaks.tar.gz' | sha256sum -c - && tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks && sudo mv /tmp/gitleaks /usr/local/bin/gitleaks"
         },
         {
           "name": "Instalar navegador do Playwright",
@@ -50,17 +50,12 @@
           "name": "Instalar Supabase CLI",
           "uses": "supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13",
           "with": {
-            "version": "latest"
+            "version": "3.6.0"
           }
         },
         {
           "name": "Rodar provas local e ci-app, sem armadilha",
           "run": "node ferramentas/semaforo.mjs --perfil ci-app --saida resultados-app.json"
-        },
-        {
-          "name": "Mostrar as provas que não ficaram verdes",
-          "if": "always()",
-          "run": "node -e \"const fs=require('fs');for(const f of ['resultados-app.json','resultados-banco.json']){if(!fs.existsSync(f))continue;for(const x of JSON.parse(fs.readFileSync(f,'utf8')).resultados)if(x.cor!=='verde'&&x.cor!=='pendente')console.log(f,x.id,x.cor,String(x.frase).replace(/\\u001b\\[[0-9;]*m/g,'').slice(0,800));}\""
         },
         {
           "name": "Subir Supabase local",
@@ -69,6 +64,15 @@
         {
           "name": "Rodar provas ci-banco, sem armadilha",
           "run": "node ferramentas/semaforo.mjs --perfil ci-banco --saida resultados-banco.json"
+        },
+        {
+          "name": "Falhar se alguma prova da base não ficou verde",
+          "run": "node -e \"const fs=require('fs');let ruim=0;for(const f of ['resultados-app.json','resultados-banco.json']){for(const x of JSON.parse(fs.readFileSync(f,'utf8')).resultados){if(x.cor!=='verde'&&x.cor!=='pendente'){ruim++;console.log('NÃO VERDE:',f,x.id,x.cor);}}}if(ruim>0)process.exit(1);\""
+        },
+        {
+          "name": "Mostrar as provas que não ficaram verdes",
+          "if": "always()",
+          "run": "node -e \"const fs=require('fs');for(const f of ['resultados-app.json','resultados-banco.json']){if(!fs.existsSync(f))continue;for(const x of JSON.parse(fs.readFileSync(f,'utf8')).resultados)if(x.cor!=='verde'&&x.cor!=='pendente')console.log(f,x.id,x.cor,String(x.frase).replace(/\\u001b\\[[0-9;]*m/g,'').slice(0,800));}\""
         }
       ]
     },
@@ -172,7 +176,7 @@
           "name": "Instalar Supabase CLI",
           "uses": "supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13",
           "with": {
-            "version": "latest"
+            "version": "3.6.0"
           }
         },
         {

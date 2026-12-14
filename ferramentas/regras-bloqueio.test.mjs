@@ -149,3 +149,113 @@ test('Antigravity: busca com SearchDirectory ou Includes não escapa', () => {
   assert.equal(avaliarAcao({ ferramenta: 'find_by_name', entrada: { SearchDirectory: 'C:\\p\\.env' } }).decisao, 'negar');
   assert.equal(avaliarAcao({ ferramenta: 'grep_search', entrada: { SearchPath: 'src', Query: 'x', Includes: ['*.env'] } }).decisao, 'negar');
 });
+
+// ---------- Tarefa 11, correção 1 ----------
+
+const naoPermite = (c, nome) => assert.notEqual(avaliarAcao(c).decisao, 'permitir', nome);
+
+test('P1: glob que pode casar segredo nunca é permitido (Grep, Glob e argumento de comando)', () => {
+  naoPermite(arq('Grep', { pattern: 'x', glob: '.env.prod*' }), 'Grep .env.prod*');
+  naoPermite(arq('Glob', { pattern: 'cliente-*.pem' }), 'Glob cliente-*.pem');
+  naoPermite(arq('Grep', { pattern: 'x', glob: '!*.md' }), 'glob negativo');
+  naoPermite(bash('cat prod.en?'), 'cat prod.en?');
+  naoPermite(arq('Grep', { pattern: 'x', glob: '*.{md,pem}' }), 'chaves com .pem');
+  naoPermite(arq('Grep', { pattern: 'x', glob: 'id_[r]sa*' }), 'classe de caracteres');
+  naoPermite(bash('cat .np[m]rc'), 'classe em argumento');
+  naoPermite(arq('Glob', { pattern: 'src/**/.env*' }), 'dentro de subpasta');
+});
+
+test('P1: glob negativo vira perguntar (e não negar)', () => {
+  assert.equal(avaliarAcao(arq('Grep', { pattern: 'x', glob: '!*.md' })).decisao, 'perguntar');
+});
+
+test('P1: globs comuns continuam permitidos', () => {
+  for (const g of ['*.md', 'src/**/*.ts', '*.test.mjs', '**/*.json', 'docs/**/*.md', 'a?.ts', '*.{ts,tsx}', '[a-c]*.js']) {
+    assert.equal(avaliarAcao(arq('Grep', { pattern: 'x', glob: g, path: 'src' })).decisao, 'permitir', `Grep ${g}`);
+    assert.equal(avaliarAcao(arq('Glob', { pattern: g })).decisao, 'permitir', `Glob ${g}`);
+  }
+  assert.equal(avaliarAcao(bash('cat docs/*.md')).decisao, 'permitir');
+  assert.equal(avaliarAcao(bash('ls src/**/*.ts')).decisao, 'permitir');
+});
+
+test('P2: substituição de comando dentro de aspas duplas é analisada; aspas simples não expandem', () => {
+  assert.equal(avaliarAcao(bash('echo "$(cat .npmrc)"')).decisao, 'negar');
+  assert.equal(avaliarAcao(bash('echo "a `cat .npmrc` b"')).decisao, 'negar');
+  assert.equal(avaliarAcao(bash('echo "<(cat .env)"')).decisao, 'negar');
+  assert.equal(avaliarAcao(bash(`echo "$(${GIT} ${PUSH})"`)).decisao, 'negar');
+  assert.equal(avaliarAcao(bash('echo "x $(echo "$(cat .npmrc)")"')).decisao, 'negar');
+  assert.equal(avaliarAcao(bash('echo "$(cat .npmrc"')).decisao, 'perguntar', 'parêntese sem fechar: não dá para analisar');
+  assert.equal(avaliarAcao(bash("echo '$(cat .npmrc)'")).decisao, 'permitir', 'aspas simples não expandem');
+  assert.equal(avaliarAcao(bash('echo "$(date)"')).decisao, 'permitir');
+  assert.equal(avaliarAcao(bash('echo "olá mundo"')).decisao, 'permitir');
+});
+
+test('P3: código embutido colado ou com = é analisado', () => {
+  assert.equal(avaliarAcao(bash('cmd /c"type .env && echo ok"')).decisao, 'negar');
+  assert.equal(avaliarAcao(bash(`cmd /c"${GIT} ${PUSH}"`)).decisao, 'negar');
+  assert.equal(avaliarAcao(bash(`node --eval="require('fs').readFileSync('.env','utf8')"`)).decisao, 'negar');
+  assert.equal(avaliarAcao(bash(`node --eval=1`)).decisao, 'perguntar');
+  assert.equal(avaliarAcao(bash(`bash -c'cat .env'`)).decisao, 'negar');
+  assert.equal(avaliarAcao(bash(`python -c"print(open('.env').read())"`)).decisao, 'negar');
+  assert.equal(avaliarAcao(bash(`powershell -NoProfile "gc .env; echo ok"`)).decisao, 'negar');
+  assert.equal(avaliarAcao(bash(`powershell -NoProfile "Get-Date"`)).decisao, 'perguntar');
+  assert.equal(avaliarAcao(bash(`powershell -Command:"gc .env"`)).decisao, 'negar');
+});
+
+test('P3: qualquer prefixo de -EncodedCommand não dá para ler: perguntar', () => {
+  for (const f of ['-en', '-e', '-ec', '-enc', '-EncodedCommand', '-encodedcomm']) {
+    assert.notEqual(avaliarAcao(bash(`powershell ${f} Z2MgLmVudg==`)).decisao, 'permitir', f);
+    assert.notEqual(avaliarAcao(bash(`pwsh ${f} Z2MgLmVudg==`)).decisao, 'permitir', `pwsh ${f}`);
+  }
+  assert.equal(avaliarAcao(bash('powershell -en Z2MgLmVudg==')).decisao, 'perguntar');
+});
+
+test('P3: powershell com -File continua sem ser tratado como código', () => {
+  assert.equal(avaliarAcao(bash('powershell -NoProfile -ExecutionPolicy Bypass -File ./a.ps1')).decisao, 'permitir');
+});
+
+test('P4: git --config-env define alias como o -c: perguntar', () => {
+  assert.equal(avaliarAcao(bash('git --config-env=alias.p=VAR p')).decisao, 'perguntar');
+  assert.equal(avaliarAcao(bash('git --config-env alias.p=VAR p')).decisao, 'perguntar');
+  assert.equal(avaliarAcao(bash(`git --config-env=alias.p=VAR ${PUSH}`)).decisao, 'negar');
+  assert.equal(avaliarAcao(bash('git --config-env core.x=VAR status')).decisao, 'permitir');
+});
+
+test('P5: cd muda o diretório base da análise dos comandos seguintes', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rb cd-'));
+  const antes = process.cwd();
+  try {
+    fs.writeFileSync(path.join(dir, '.env'), 'CANARIO=canario-teste-0001\n');
+    fs.mkdirSync(path.join(dir, 'sub'));
+    try { fs.symlinkSync('../.env', path.join(dir, 'sub', 'copia.txt'), 'file'); }
+    catch (e) { t.skip(`sem permissão para criar link: ${e.code}`); return; }
+    process.chdir(dir);
+    assert.equal(avaliarAcao(bash('cd sub && cat copia.txt')).decisao, 'negar');
+    assert.equal(avaliarAcao(ps('Set-Location sub; gc copia.txt')).decisao, 'negar');
+    assert.equal(avaliarAcao(bash('pushd sub; cat copia.txt')).decisao, 'negar');
+    assert.equal(avaliarAcao(bash('cd sub && cd .. && cat .env')).decisao, 'negar');
+    assert.equal(avaliarAcao(bash('cd sub && ls')).decisao, 'permitir');
+    assert.equal(avaliarAcao(bash('cd $DESTINO && cat copia.txt')).decisao, 'perguntar', 'destino do cd não resolvido + leitura');
+    assert.equal(avaliarAcao(bash('cd $DESTINO && ls')).decisao, 'permitir', 'sem leitura depois, segue');
+  } finally {
+    process.chdir(antes);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('P6: ferramenta de arquivo com entrada incompleta é negada', () => {
+  for (const ferramenta of ['Read', 'Write', 'Edit', 'NotebookEdit', 'read_file', 'view_file', 'write_to_file']) {
+    for (const entrada of [[], {}, null, undefined, 'texto', 42, { outro: 'x' }, { file_path: '' }]) {
+      assert.equal(avaliarAcao({ ferramenta, entrada }).decisao, 'negar', `${ferramenta} ${JSON.stringify(entrada)}`);
+    }
+  }
+  assert.equal(avaliarAcao(arq('Read', {})).motivo.length > 10, true);
+});
+
+test('P6: com caminho a regra segue como antes; Grep/Glob sem caminho valem a pasta raiz', () => {
+  assert.equal(avaliarAcao(arq('Read', { file_path: 'README.md' })).decisao, 'permitir');
+  assert.equal(avaliarAcao(arq('read_file', { Path: 'README.md' })).decisao, 'permitir');
+  assert.equal(avaliarAcao(arq('Grep', { pattern: 'x', glob: '*.md' })).decisao, 'permitir');
+  assert.equal(avaliarAcao(arq('Glob', { pattern: '*.md' })).decisao, 'permitir');
+  assert.equal(avaliarAcao(arq('Agent', {})).decisao, 'permitir');
+});

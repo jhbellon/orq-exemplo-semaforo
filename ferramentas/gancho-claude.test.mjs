@@ -45,3 +45,25 @@ test('cliente HTTP: ask', () => {
   const o = JSON.parse(rodar(json('Bash', { command: 'curl -X POST https://exemplo.invalid' })).stdout);
   assert.equal(o.hookSpecificOutput.permissionDecision, 'ask');
 });
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+test('S10: sem cwd na entrada (ou cwd inválido) o gancho usa a raiz do projeto, não a pasta do processo', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gc raiz-'));
+  try {
+    fs.writeFileSync(path.join(dir, '.env'), 'CANARIO=canario-teste-0001');
+    const busca = (extra) => spawnSync(process.execPath, [GANCHO], { cwd: dir, encoding: 'utf8', input: JSON.stringify({ tool_name: 'Grep', tool_input: { pattern: 'x' }, ...extra }) });
+    // Na pasta do processo (com .env) a busca perguntaria; na raiz do projeto (sem segredo) fica em silêncio.
+    for (const extra of [{}, { cwd: path.join(dir, 'nao-existe') }, { cwd: 42 }, { cwd: '  ' }]) {
+      const r = busca(extra);
+      assert.equal(r.status, 0);
+      assert.equal(r.stdout, '', `sem aviso com ${JSON.stringify(extra)}`);
+    }
+    const r = busca({ cwd: dir });
+    assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, 'ask');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
