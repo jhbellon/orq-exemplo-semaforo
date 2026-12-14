@@ -233,3 +233,20 @@ test('painel-ci: sai com 1 quando prova com seFalhar vermelho vem amarela no arq
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
 });
+
+test('S2: com resultados verdes e um job que não deu success, o PAINEL.json gravado sai vermelho com o motivo', () => {
+  for (const [nome, env] of [['semaforo', { RES_SEMAFORO: 'failure' }], ['banco', { RES_BANCO: 'cancelled' }]]) {
+    const dir = criarPastaBase(
+      [res('a', 'verde'), res('b', 'pendente', 'roda no GitHub', 'ci-banco')],
+      [res('a', 'pendente', 'roda no GitHub'), res('b', 'verde', 'ok', 'ci-banco')],
+    );
+    try {
+      const r = rodar(dir, { env });
+      assert.equal(r.status, 1, `job ${nome} ruim deve sair com 1`);
+      const pJson = JSON.parse(fs.readFileSync(path.join(dir, 'docs', 'projeto', 'PAINEL.json'), 'utf8'));
+      assert.equal(pJson.geral, 'vermelho', `PAINEL.json não pode ficar verde com o job ${nome} ruim`);
+      const md = fs.readFileSync(path.join(dir, 'docs', 'projeto', 'PAINEL.md'), 'utf8');
+      assert.match(md.split('\n')[0], new RegExp(`job "${nome}"`));
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+});

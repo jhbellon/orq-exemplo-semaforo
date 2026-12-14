@@ -70,3 +70,29 @@ test('achado 11: rodar-testes executa comando npm sem EINVAL no Node 24 do Windo
   const r = spawnSync(process.execPath, [CLI, '--', 'npm', 'run', 't', '--relatorio', rel], { cwd: dir, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);
 }));
+
+test('S1: relatório incompleto ou inconsistente nunca dá 0 (código 2)', () => tmp((dir) => {
+  const rel = path.join(dir, 'vitest.json');
+  const rodar = (obj) => {
+    const script = `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(rel)}, ${JSON.stringify(JSON.stringify(obj))});`;
+    return spawnSync(process.execPath, [CLI, '--', process.execPath, '-e', script, '--relatorio', rel], { encoding: 'utf8' });
+  };
+  // formato simples só com total
+  assert.equal(rodar({ total: 1 }).status, 2, '{"total":1} sem passaram');
+  // Vitest: 5 testes, só 1 contado
+  const r = rodar({ numTotalTests: 5, numPassedTests: 1, numFailedTests: 0, numPendingTests: 0 });
+  assert.equal(r.status, 2, 'soma diferente do total');
+  assert.match(r.stderr, /inconsistente/);
+  // contagens não inteiras
+  assert.equal(rodar({ numTotalTests: 2.5, numPassedTests: 2.5, numFailedTests: 0 }).status, 2);
+  assert.equal(rodar({ total: 2, passaram: 1.5, falhas: 0, pulados: 0.5 }).status, 2);
+  // formato tests: sem passed explícito
+  assert.equal(rodar({ tests: 3 }).status, 2);
+  // soma maior que o total
+  assert.equal(rodar({ numTotalTests: 2, numPassedTests: 2, numFailedTests: 1 }).status, 2);
+  // consistentes continuam passando
+  assert.equal(rodar({ total: 2, passaram: 2, falhas: 0, pulados: 0 }).status, 0);
+  assert.equal(rodar({ numTotalTests: 3, numPassedTests: 3, numFailedTests: 0, numPendingTests: 0, numTodoTests: 0 }).status, 0);
+  assert.equal(rodar({ stats: { expected: 2, unexpected: 0, flaky: 0, skipped: 0 } }).status, 0);
+  assert.equal(rodar({ stats: { expected: 2.5, unexpected: 0, flaky: 0, skipped: 0 } }).status, 2);
+}));

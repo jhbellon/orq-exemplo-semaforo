@@ -196,3 +196,16 @@ export function juntarAchados(a: { vazamentos: string[]; mudancas: string[]; inc
   ];
   return partes.filter(([, l]) => l.length > 0).flatMap(([titulo, l]) => [`${titulo} (${l.length}):`, ...l.map((x) => `- ${x}`)]);
 }
+
+/**
+ * Classifica a exclusão de objeto do Storage (remove). O Storage não dá erro quando a política esconde o objeto:
+ * devolve lista vazia. Lista com objeto = o objeto foi apagado (vazamento); lista vazia = nada apagado (recusado).
+ */
+export function classificarRemocao(resp: RespostaApi | undefined): Veredito {
+  if (!resp) return { tipo: 'nao-rodou', motivo: 'a chamada não devolveu resposta' };
+  if (resp.error) return veredictoDoErro(resp.error, 'storage', []);
+  if (!Array.isArray(resp.data)) return { tipo: 'nao-rodou', motivo: 'o Storage não devolveu a lista de objetos removidos' };
+  return resp.data.length > 0
+    ? { tipo: 'passou', motivo: `o Storage apagou ${resp.data.length} objeto(s)` }
+    : { tipo: 'recusado', motivo: 'o Storage não apagou nenhum objeto' };
+}

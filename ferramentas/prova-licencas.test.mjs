@@ -73,3 +73,37 @@ test('prova-licencas: arquivo ausente ou quebrado -> 2', () => tmp((dir) => {
   fs.writeFileSync(q, '{ quebrado');
   assert.equal(rodar(q).status, 2);
 }));
+
+test('S6: AGPLv3, GPLv2, GPL v3 e LGPLv2.1 são reprovadas; licenças boas seguem passando', () => tmp((dir) => {
+  const lock = path.join(dir, 'package-lock.json');
+  const reg = 'https://registry.npmjs.org/x/-/x-1.0.0.tgz';
+  const gravar = (nome, licenca) => fs.writeFileSync(lock, JSON.stringify({ lockfileVersion: 3, packages: { '': { name: 'app' }, [nome]: { license: licenca, resolved: reg } } }));
+  for (const lic of ['AGPLv3', 'GPLv2', 'GPL v3', 'LGPLv2.1', 'LGPL v2.1', 'GPLv3+', 'SSPLv1']) {
+    gravar('node_modules/ruim', lic);
+    assert.equal(rodar(lock).status, 1, lic);
+  }
+  for (const lic of ['MIT', 'Apache-2.0', 'BSD-3-Clause', 'ISC', '0BSD', 'BlueOak-1.0.0']) {
+    gravar('node_modules/bom', lic);
+    assert.equal(rodar(lock).status, 0, lic);
+  }
+  // exceção do dono preservada
+  gravar('node_modules/@img/sharp-libvips-linux-x64', 'LGPL-3.0-or-later');
+  assert.equal(rodar(lock).status, 0);
+  gravar('node_modules/@img/sharp-x', 'AGPLv3');
+  assert.equal(rodar(lock).status, 1);
+}));
+
+test('S6: comportamento atual com OR/AND é preservado (qualquer menção proibida no formato conhecido reprova)', () => tmp((dir) => {
+  const lock = path.join(dir, 'package-lock.json');
+  const reg = 'https://registry.npmjs.org/x/-/x-1.0.0.tgz';
+  const gravar = (licenca) => fs.writeFileSync(lock, JSON.stringify({ lockfileVersion: 3, packages: { '': { name: 'app' }, 'node_modules/x': { license: licenca, resolved: reg } } }));
+  for (const lic of ['(MIT OR GPL-3.0)', 'MIT AND GPL-3.0', 'Apache-2.0 AND LGPL-3.0-or-later']) {
+    gravar(lic);
+    assert.equal(rodar(lock).status, 1, lic);
+  }
+  gravar('(MIT OR Apache-2.0)');
+  assert.equal(rodar(lock).status, 0);
+  // lacuna conhecida e preservada de propósito: sigla pura seguida de espaço/parêntese (ex.: "(AGPL OR MIT)") não é pega.
+  gravar('(AGPL OR MIT)');
+  assert.equal(rodar(lock).status, 0);
+}));

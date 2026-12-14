@@ -4,7 +4,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { ehCaminhoSegredo } from './regras-bloqueio.mjs';
-import { executar } from './filtro-dados-pessoais.mjs';
+import { executar, PASTAS_PULADAS } from './filtro-dados-pessoais.mjs';
 
 /** Lista os arquivos do Git: rastreados, mais os novos não ignorados. */
 function listarArquivos(origem) {
@@ -61,7 +61,8 @@ export function copiarLimpo(origem, destino, { pular } = {}) {
   const aCopiar = [];
   for (const rel of listarArquivos(raiz)) {
     const partes = rel.split('/');
-    if (partes[0] === '.git' || partes.includes('node_modules') || ehCaminhoSegredo(rel, { raiz })) { pulados.push(rel); continue; }
+    // As pastas que o filtro não varre (dist, coverage...) também não vão: o que há nelas não seria conferido.
+    if (partes.slice(0, -1).some((p) => PASTAS_PULADAS.has(p)) || partes[0] === '.git' || partes.includes('node_modules') || ehCaminhoSegredo(rel, { raiz })) { pulados.push(rel); continue; }
     if (!recusarLinks(raiz, rel)) { pulados.push(rel); continue; }
     if (!fs.lstatSync(path.join(raiz, rel)).isFile()) { pulados.push(rel); continue; }
     if (pular && pular(rel, fs.readFileSync(path.join(raiz, ...partes)))) { pulados.push(rel); continue; }

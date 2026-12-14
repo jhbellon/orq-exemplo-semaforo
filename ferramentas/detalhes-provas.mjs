@@ -8,20 +8,21 @@ import path from 'node:path';
 const SEM_COR = /\u001b\[[0-9;]*m/g;
 const limpar = (t) => String(t ?? '').replace(SEM_COR, '');
 
+// Cada falha é { titulo, mensagem }: a conferência precisa distinguir a frase no título da frase na mensagem.
 function falhasDoVitest(obj) {
-  const partes = [];
+  const falhas = [];
   for (const arq of obj.testResults ?? []) {
     const casos = arq.assertionResults ?? [];
     for (const c of casos.filter((x) => x?.status === 'failed')) {
-      partes.push(`${c.fullName ?? c.title ?? ''}\n${(c.failureMessages ?? []).join('\n')}`);
+      falhas.push({ titulo: String(c.fullName ?? c.title ?? ''), mensagem: (c.failureMessages ?? []).join('\n') });
     }
-    if (arq.status === 'failed' && casos.length === 0 && arq.message) partes.push(`${arq.name ?? ''}\n${arq.message}`);
+    if (arq.status === 'failed' && casos.length === 0 && arq.message) falhas.push({ titulo: String(arq.name ?? ''), mensagem: String(arq.message) });
   }
-  return partes;
+  return falhas;
 }
 
 function falhasDoPlaywright(suites) {
-  const partes = [];
+  const falhas = [];
   for (const s of suites ?? []) {
     for (const spec of s.specs ?? []) {
       if (spec?.ok !== false) continue;
@@ -32,33 +33,48 @@ function falhasDoPlaywright(suites) {
           for (const e of r?.errors ?? []) if (e?.message) msgs.push(e.message);
         }
       }
-      partes.push(`${spec.title ?? ''}\n${msgs.join('\n')}`);
+      falhas.push({ titulo: String(spec.title ?? ''), mensagem: msgs.join('\n') });
     }
-    partes.push(...falhasDoPlaywright(s.suites));
+    falhas.push(...falhasDoPlaywright(s.suites));
   }
-  return partes;
+  return falhas;
 }
 
-/** Título e mensagem dos testes que falharam num relatório do Vitest ou do Playwright; vazio se não houver falha ou o formato for outro. */
+/** Falhas de um relatório do Vitest ou do Playwright, cada uma como { titulo, mensagem } (sem cores do terminal); vazio se não houver falha ou o formato for outro. */
+export function falhasDosTestes(relatorio) {
+  if (!relatorio || typeof relatorio !== 'object') return [];
+  return [...falhasDoVitest(relatorio), ...falhasDoPlaywright(relatorio.suites)]
+    .map((f) => ({ titulo: limpar(f.titulo).trim(), mensagem: limpar(f.mensagem).trim() }));
+}
+
+/** Título e mensagem dos testes que falharam num relatório do Vitest ou do Playwright, juntos num texto; vazio se não houver falha ou o formato for outro. */
 export function textoDasFalhas(relatorio) {
-  if (!relatorio || typeof relatorio !== 'object') return '';
-  const partes = [...falhasDoVitest(relatorio), ...falhasDoPlaywright(relatorio.suites)];
-  return limpar(partes.join('\n\n')).trim();
+  return falhasDosTestes(relatorio).map((f) => `${f.titulo}\n${f.mensagem}`).join('\n\n').trim();
 }
 
-/** Para cada prova cujo comando traz `--relatorio <arquivo>`, o texto das falhas desse arquivo (relativo à raiz). Arquivo ausente ou torto é ignorado. */
-export function lerDetalhes({ raiz, provas }) {
-  const detalhes = {};
+/** Para cada prova cujo comando traz `--relatorio <arquivo>`, o que `ler` tira desse arquivo (relativo à raiz). Arquivo ausente ou torto é ignorado. */
+function porRelatorio({ raiz, provas }, ler) {
+  const saida = {};
   for (const p of provas ?? []) {
     const cmd = Array.isArray(p.comando) ? p.comando : [];
     const i = cmd.indexOf('--relatorio');
     if (i < 0 || !cmd[i + 1]) continue;
     try {
-      const texto = textoDasFalhas(JSON.parse(fs.readFileSync(path.resolve(raiz, cmd[i + 1]), 'utf8')));
-      if (texto) detalhes[p.id] = texto;
+      const valor = ler(JSON.parse(fs.readFileSync(path.resolve(raiz, cmd[i + 1]), 'utf8')));
+      if (valor.length > 0) saida[p.id] = valor;
     } catch {
       // relatório ausente ou ilegível: a conferência segue só com a frase do semáforo
     }
   }
-  return detalhes;
+  return saida;
+}
+
+/** Por prova, o texto das falhas (título e mensagem juntos). */
+export function lerDetalhes({ raiz, provas }) {
+  return porRelatorio({ raiz, provas }, textoDasFalhas);
+}
+
+/** Por prova, as falhas separadas em { titulo, mensagem }. */
+export function lerFalhas({ raiz, provas }) {
+  return porRelatorio({ raiz, provas }, falhasDosTestes);
 }

@@ -175,3 +175,25 @@ test('pular: o que a função manda pular fica fora e entra em pulados; sem a op
     } finally { r2.limpar(); }
   } finally { r.limpar(); }
 });
+
+test('P7: dist, coverage, .next, .vercel e _backup_skills_originais rastreados não são copiados (o filtro não varre essas pastas)', () => {
+  const cpf = '529.982' + '.247-25'; // CPF de teste válido, inventado
+  const email = 'maria.souza' + '@gmail.com';
+  const r = repo({
+    'ok.txt': 'oi\n',
+    'dist/c.txt': `CPF ${cpf} e-mail ${email}\n`,
+    'coverage/lcov.txt': `CPF ${cpf}\n`,
+    'sub/dist/d.txt': `CPF ${cpf}\n`,
+    '.next/n.txt': `CPF ${cpf}\n`,
+    '.vercel/v.txt': `CPF ${cpf}\n`,
+    '_backup_skills_originais/b.txt': `CPF ${cpf}\n`,
+  });
+  try {
+    const res = copiarLimpo(r.origem, r.destino);
+    for (const rel of ['dist/c.txt', 'coverage/lcov.txt', 'sub/dist/d.txt', '.next/n.txt', '.vercel/v.txt', '_backup_skills_originais/b.txt']) {
+      assert.ok(!fs.existsSync(path.join(r.destino, ...rel.split('/'))), `${rel} não pode ir para a cópia`);
+      assert.ok(res.pulados.includes(rel), `${rel} em pulados`);
+    }
+    assert.equal(res.copiados, 1);
+  } finally { r.limpar(); }
+});

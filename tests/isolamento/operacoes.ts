@@ -135,3 +135,9 @@ export async function atualizar(c: SupabaseClient, bucket: string, caminho: stri
   const r = await c.storage.from(bucket).update(caminho, Buffer.from(conteudo), { contentType: 'text/plain' });
   return paraResposta(r as unknown as RespostaBruta);
 }
+
+/** Exclusão de um objeto que já existe (remove() do Storage). Lista vazia na resposta = nada foi apagado. */
+export async function remover(c: SupabaseClient, bucket: string, caminho: string): Promise<RespostaApi> {
+  const r = await c.storage.from(bucket).remove([caminho]);
+  return paraResposta(r as unknown as RespostaBruta);
+}

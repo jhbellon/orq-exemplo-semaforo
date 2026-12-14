@@ -175,7 +175,7 @@ function conferirDecisao(evento, ref) {
   }
 }
 
-/** Painel: PAINEL.json existente, do commit atual; crítica exige geral "verde", não crítica aceita "verde" ou "verde-parcial". */
+/** Painel: PAINEL.json existente, do commit atual; crítica exige geral "verde" e todas as provas verdes, não crítica aceita "verde" ou "verde-parcial" com todas as provas locais da config verdes. */
 function conferirPainel(fatia, ref) {
   const caminho = ref ? path.resolve(ref) : '';
   if (!(ref && fs.existsSync(caminho) && fs.statSync(caminho).isFile())) {
@@ -196,20 +196,32 @@ function conferirPainel(fatia, ref) {
       ? `Fatia crítica exige painel do CI completo com geral "verde" (veio "${painel.geral}").`
       : `O painel "${ref}" não está verde (veio "${painel.geral}").`);
   }
+  let cfg;
+  try { cfg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'semaforo.config.json'), 'utf8')); }
+  catch { throw new ErroTransicao('Não consegui ler semaforo.config.json para conferir as provas do painel.'); }
+  const provas = Array.isArray(cfg?.provas) ? cfg.provas : [];
+  if (!provas.length) throw new ErroTransicao('semaforo.config.json está sem provas cadastradas.');
+  const mapa = new Map((Array.isArray(painel.resultados) ? painel.resultados : []).map((r) => [r?.id, r?.cor]));
   if (fatia.critica) {
     if (painel.noCi !== true) {
       throw new ErroTransicao('Fatia crítica exige painel gerado no CI (noCi: true).');
     }
-    let cfg;
-    try { cfg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'semaforo.config.json'), 'utf8')); }
-    catch { throw new ErroTransicao('Não consegui ler semaforo.config.json para conferir as provas da fatia crítica.'); }
-    const provas = Array.isArray(cfg?.provas) ? cfg.provas : [];
-    if (!provas.length) throw new ErroTransicao('semaforo.config.json está sem provas cadastradas.');
-    const mapa = new Map((Array.isArray(painel.resultados) ? painel.resultados : []).map((r) => [r?.id, r?.cor]));
     const faltam = provas.map((p) => p?.id).filter((id) => !id || mapa.get(id) !== 'verde');
     if (faltam.length) {
       throw new ErroTransicao(`Painel da fatia crítica incompleto ou com prova não verde (${faltam.join(', ')}).`);
     }
+    return;
+  }
+  // Não crítica: todas as provas do perfil "local" precisam estar no painel, verdes (amarelo só se a prova aceita amarelo).
+  const faltam = provas
+    .filter((p) => p?.perfil === 'local')
+    .filter((p) => {
+      const cor = mapa.get(p.id);
+      return !(cor === 'verde' || (cor === 'amarelo' && p.seFalhar === 'amarelo'));
+    })
+    .map((p) => p.id ?? '(sem id)');
+  if (faltam.length) {
+    throw new ErroTransicao(`Painel incompleto ou com prova local não verde (${faltam.join(', ')}).`);
   }
 }
 

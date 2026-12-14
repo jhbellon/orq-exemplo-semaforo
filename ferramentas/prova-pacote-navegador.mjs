@@ -6,7 +6,9 @@ import { pathToFileURL } from 'node:url';
 const PASTAS_PULADAS = new Set(['.git', 'node_modules', '_backup_skills_originais', '.next', '.vercel', 'dist', 'coverage']);
 const EXT_CODIGO = new Set(['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx']);
 const RE_USE_CLIENT = /(?:^|\r?\n)\s*['"]use client['"]\s*;?/;
-const RE_PUBLIC_SECRETO = /\bNEXT_PUBLIC_[A-Z0-9_]*(?:SERVICE|SECRET)[A-Z0-9_]*\b/;
+// NEXT_PUBLIC_* com cara de segredo. Chaves feitas para ser públicas (anon/publishable) ficam de fora.
+const RE_PUBLIC_SECRETO = /(?<![A-Za-z0-9_])NEXT_PUBLIC_[A-Z0-9_]*(?:SERVICE|SECRET|KEY|TOKEN|PASSWORD)[A-Z0-9_]*(?![A-Za-z0-9_])/g;
+const RE_PUBLIC_PERMITIDA = /_(?:ANON|PUBLISHABLE)_KEY$/;
 
 function listarArquivos(dir, filtro) {
   const saida = [];
@@ -45,6 +47,9 @@ export function verificarPacoteNavegador({ pastaNext, raiz, variaveisSecretas, e
     ...listarArquivos(path.join(pastaNext, 'static'), {}),
     ...listarArquivos(path.join(pastaNext, 'server', 'app'), { aceitarArq: (r) => /\.(?:html|rsc)$/i.test(r) }),
   ];
+  if (alvosBuild.length === 0) {
+    return { codigo: 2, problemas: [`Não consegui rodar: nenhum arquivo de build encontrado em ${path.join(pastaNext, 'static')} nem em ${path.join(pastaNext, 'server', 'app')} (*.html, *.rsc).`] };
+  }
   for (const a of alvosBuild) {
     const texto = fs.readFileSync(a.full, 'utf8');
     for (const c of canarios) {
@@ -61,8 +66,11 @@ export function verificarPacoteNavegador({ pastaNext, raiz, variaveisSecretas, e
         problemas.push(`Arquivo "use client" cita variável secreta (${nome}): ${a.rel}`);
       }
     }
-    const pub = RE_PUBLIC_SECRETO.exec(texto);
-    if (pub) problemas.push(`Arquivo "use client" cita variável pública proibida (${pub[0]}): ${a.rel}`);
+    const proibidas = new Set((texto.match(RE_PUBLIC_SECRETO) ?? []).filter((n) => !RE_PUBLIC_PERMITIDA.test(n)));
+    for (const nome of variaveisSecretas) {
+      if (new RegExp(`(?<![A-Za-z0-9_])NEXT_PUBLIC_${nome}(?![A-Za-z0-9_])`).test(texto)) proibidas.add(`NEXT_PUBLIC_${nome}`);
+    }
+    for (const n of proibidas) problemas.push(`Arquivo "use client" cita variável pública proibida (${n}): ${a.rel}`);
   }
   return { codigo: problemas.length ? 1 : 0, problemas };
 }

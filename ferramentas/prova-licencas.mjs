@@ -4,7 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const REGISTRO_OFICIAL = 'https://registry.npmjs.org/';
-const LICENCA_PROIBIDA = /\b(?:A?GPL|LGPL|SSPL)(?:[-.\d+]|$)/i;
+const LICENCA_PROIBIDA = /\b(?:A?GPL|LGPL|SSPL)(?:\s*v?\d|[-.\d+]|$)/i;
 
 // Exceção do dono (14/12/2026): os binários opcionais `@img/sharp-*` que o Next puxa sozinho vêm com a
 // libvips em LGPL-3.0. Só o LGPL-3.0 deles é aceito, e só no primeiro nível de `node_modules`; o resto segue proibido.

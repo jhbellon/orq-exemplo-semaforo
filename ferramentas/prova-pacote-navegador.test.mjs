@@ -60,3 +60,46 @@ test('prova-pacote-navegador: "use client" citando variável secreta ou NEXT_PUB
   assert.equal(r.status, 1);
   assert.match(r.stdout + r.stderr, /NEXT_PUBLIC_APP_SECRET/);
 }));
+
+test('S5a: NEXT_PUBLIC_ com KEY, TOKEN, PASSWORD ou o nome de uma variável secreta em "use client" -> 1', () => montar(({ dir, grava }) => {
+  for (const nome of ['NEXT_PUBLIC_ASAAS_API_KEY', 'NEXT_PUBLIC_ASAAS_WEBHOOK_TOKEN', 'NEXT_PUBLIC_DB_PASSWORD', 'NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY', 'NEXT_PUBLIC_APP_TOKEN']) {
+    grava('app/Cliente.tsx', `'use client';\nconst x = process.env.${nome};\n`);
+    const r = rodar(dir);
+    assert.equal(r.status, 1, `${nome} deveria reprovar: ${r.stdout}`);
+    assert.match(r.stdout, new RegExp(nome));
+  }
+  // sem aspas de fronteira: colado em outro texto
+  grava('app/Cliente.tsx', "'use client';\nconst x = env['NEXT_PUBLIC_ASAAS_API_KEY'];\n");
+  assert.equal(rodar(dir).status, 1);
+}));
+
+test('S5a: nomes públicos inocentes continuam passando (anon key, url, publishable key)', () => montar(({ dir, grava }) => {
+  grava('app/Cliente.tsx', [
+    "'use client';",
+    'const a = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;',
+    'const b = process.env.NEXT_PUBLIC_SUPABASE_URL;',
+    'const c = process.env.NEXT_PUBLIC_SITE_NAME;',
+    'const d = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;',
+    '',
+  ].join('\n'));
+  const r = rodar(dir);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+}));
+
+test('S5b: .next sem nenhum arquivo de build (static e server/app vazios) -> 2', () => montar(({ dir }) => {
+  fs.rmSync(path.join(dir, '.next'), { recursive: true, force: true });
+  fs.mkdirSync(path.join(dir, '.next', 'static'), { recursive: true });
+  fs.mkdirSync(path.join(dir, '.next', 'server', 'app'), { recursive: true });
+  let r = rodar(dir);
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stdout + r.stderr, /nenhum arquivo de build encontrado/);
+  // .next totalmente vazia
+  fs.rmSync(path.join(dir, '.next'), { recursive: true, force: true });
+  fs.mkdirSync(path.join(dir, '.next'));
+  r = rodar(dir);
+  assert.equal(r.status, 2);
+  // só um .js solto em server/app (não html/rsc) também não conta
+  fs.mkdirSync(path.join(dir, '.next', 'server', 'app'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.next', 'server', 'app', 'x.js'), 'x');
+  assert.equal(rodar(dir).status, 2);
+}));

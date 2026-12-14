@@ -33,24 +33,28 @@ export function executarPainelCi({ argv = [], env = process.env, cwd = process.c
     return 1;
   }
 
+  const motivos = [];
+  if (resSemaforo !== 'success') motivos.push(`o job "semaforo" terminou como "${resSemaforo || 'vazio'}" em vez de "success"`);
+  if (resBanco !== 'success') motivos.push(`o job "banco" terminou como "${resBanco || 'vazio'}" em vez de "success"`);
+
   let codigoPainel;
   try {
     codigoPainel = gravarPainel({
       resultados,
       commit,
       noCi: true,
+      // Job que não deu success: o painel gravado já sai vermelho, com o motivo na frase.
+      avisoExtra: motivos.length > 0 ? `${motivos.join('; ')}.` : undefined,
       dirSaida: path.join(cwd, 'docs', 'projeto'),
       resumoGithub: env.GITHUB_STEP_SUMMARY,
+      pastaConfig: cwd,
     });
   } catch (e) {
     console.error(`Não consegui montar o painel do CI: ${e.message}`);
     return 1;
   }
 
-  const motivos = [];
-  if (codigoPainel !== 0) motivos.push('o painel deu vermelho');
-  if (resSemaforo !== 'success') motivos.push(`o job "semaforo" terminou como "${resSemaforo || 'vazio'}" em vez de "success"`);
-  if (resBanco !== 'success') motivos.push(`o job "banco" terminou como "${resBanco || 'vazio'}" em vez de "success"`);
+  if (codigoPainel !== 0) motivos.unshift('o painel deu vermelho');
 
   if (motivos.length > 0) {
     console.error(`CI reprovado: ${motivos.join('; ')}.`);

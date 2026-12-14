@@ -22,7 +22,7 @@ export class ErroLeitura extends Error {
 const DOMINIOS_RESERVADOS = new Set(['example.com', 'example.org', 'example.net']);
 const LIMITE_BYTES = 2 * 1024 * 1024;
 const MASCARA_CNPJ = /^[0-9A-Za-z]{2}\.[0-9A-Za-z]{3}\.[0-9A-Za-z]{3}\/[0-9A-Za-z]{4}-\d{2}$/;
-const PASTAS_PULADAS = new Set(['.git', 'node_modules', '_backup_skills_originais', '.next', '.vercel', 'dist', 'coverage']);
+export const PASTAS_PULADAS = new Set(['.git', 'node_modules', '_backup_skills_originais', '.next', '.vercel', 'dist', 'coverage']);
 const EXT_TEXTO = new Set('.md .txt .json .js .mjs .cjs .ts .tsx .jsx .csv .log .yaml .yml .env .sql .html .css .ps1 .sh .xml .toml .ini .pem .key .crt .cer'.split(' '));
 
 export { validarCpf, validarCnpj };
@@ -126,6 +126,20 @@ const extensaoDeTexto = (arq) => {
   const ext = path.extname(nome);
   return nome.startsWith('.env') || ext === '' || EXT_TEXTO.has(ext);
 };
+
+/**
+ * Todas as leituras plausíveis do conteúdo como texto (para procurar um texto dentro dele):
+ * UTF-8 e Latin-1 crus, mais a decodificação do filtro (BOM UTF-8 e UTF-16 LE/BE) e UTF-16 sem BOM.
+ * @param {Buffer} buf
+ * @returns {string[]}
+ */
+export function leiturasDeTexto(buf) {
+  const lista = [buf.toString('utf8'), buf.toString('latin1')];
+  try { lista.push(decodificar(buf, '')); } catch { /* não é texto com BOM válido */ }
+  const sem = utf16SemBom(buf);
+  if (sem !== null) lista.push(sem);
+  return lista;
+}
 
 /**
  * UTF-16 sem BOM: os nulos precisam ser claramente maioria numa só paridade de posição.

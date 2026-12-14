@@ -7,9 +7,9 @@ import type { Operacao } from './catalogo';
 import { naoRodou, textoDoErro } from './ambiente';
 import { ARQUIVO_CONTROLE, valoresDe } from './controle';
 import { colunasLegiveis, planejarLeitura, planoSemFiltro } from './leitura';
-import { atualizar, baixar, chamarFuncao, lerSemFiltro, lerVisao, operar, planoDe, subir } from './operacoes';
+import { atualizar, baixar, chamarFuncao, lerSemFiltro, lerVisao, operar, planoDe, remover, subir } from './operacoes';
 import type { Ctx, Papel } from './operacoes';
-import { classificarGravacao, classificarResposta, preencherTexto } from './utilitarios';
+import { classificarGravacao, classificarRemocao, classificarResposta, preencherTexto } from './utilitarios';
 import type { RespostaApi, TipoAlvo } from './utilitarios';
 
 const TODAS: Operacao[] = ['select', 'insert', 'update', 'delete'];
@@ -18,10 +18,10 @@ export type Achados = { vazamentos: string[]; inconclusivos: string[] };
 type Atacante = { nome: string; cliente: SupabaseClient; usuario: string; papel: Papel; ops: Operacao[] };
 
 /** Roda um ataque e julga: vazamento vai para a lista; o que não dá para julgar (ou qualquer exceção) vira inconclusivo. */
-async function atacar(ach: Achados, o: string, fazer: () => Promise<RespostaApi>, tipo: TipoAlvo | 'gravacao', codigosRecusa: string[] = []): Promise<void> {
+async function atacar(ach: Achados, o: string, fazer: () => Promise<RespostaApi>, tipo: TipoAlvo | 'gravacao' | 'remocao', codigosRecusa: string[] = []): Promise<void> {
   try {
     const resp = await fazer();
-    const v = tipo === 'gravacao' ? classificarGravacao(resp, codigosRecusa) : classificarResposta(resp, tipo, codigosRecusa);
+    const v = tipo === 'gravacao' ? classificarGravacao(resp, codigosRecusa) : tipo === 'remocao' ? classificarRemocao(resp) : classificarResposta(resp, tipo, codigosRecusa);
     if (v.tipo === 'passou') ach.vazamentos.push(`VAZAMENTO: ${o} (${v.motivo})`);
     else if (v.tipo === 'nao-rodou') ach.inconclusivos.push(`não consegui rodar: ${o}: ${v.motivo}`);
   } catch (e) {
@@ -90,6 +90,10 @@ async function atacarStorage(ctx: Ctx, ach: Achados): Promise<void> {
       await atacar(ach, `${nome} tentou subir ${st.bucket}/${pasta}ataque-${sufixo}.txt na pasta do cliente A`, () => subir(c, st.bucket, `${pasta}ataque-${sufixo}.txt`, 'conteudo do ataque', false), 'storage');
       await atacar(ach, `${nome} tentou sobrescrever ${st.bucket}/${existente} do cliente A (upload com upsert)`, () => subir(c, st.bucket, existente, `sobrescrito por ${nome}`, true), 'storage');
       await atacar(ach, `${nome} tentou sobrescrever ${st.bucket}/${existente} do cliente A (update direto)`, () => atualizar(c, st.bucket, existente, `atualizado por ${nome}`), 'storage');
+    }
+    // A exclusão vem por último: se algum deles conseguir apagar o objeto, os outros ataques acima já rodaram com ele de pé.
+    for (const [nome, c] of quem) {
+      await atacar(ach, `${nome} tentou excluir ${st.bucket}/${existente} do cliente A (remove)`, () => remover(c, st.bucket, existente), 'remocao');
     }
   }
 }
