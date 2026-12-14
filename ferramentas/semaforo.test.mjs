@@ -110,3 +110,20 @@ test('achado 11: semaforo executa comando npm sem EINVAL no Node 24 do Windows',
     assert.equal(json.resultados[0].cor, 'verde', json.resultados[0].frase);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('a frase de uma prova vermelha é a linha de erro quando um aviso vem antes; sem linha de erro, é a primeira linha', () => {
+  const prova = (id) => ({ id, titulo: id, comando: [id], seFalhar: 'vermelho', perfil: 'local' });
+  const saidas = {
+    aviso: 'WARN: campo antigo\nResetting local database...\nApplying migration 1.sql...\nERROR: syntax error at or near "tabela" (SQLSTATE 42601)\nAt statement: 0',
+    erroPrimeiro: 'Error: não achei o arquivo\nERROR: outra coisa',
+    semErro: 'N testes falharam de M\nmais detalhe',
+    palavraSolta: 'terror de verdade\nlinha 2',
+  };
+  const executar = (cmd) => ({ codigo: 1, saida: saidas[cmd[0]] });
+  const r = rodarProvas(Object.keys(saidas).map(prova), { perfil: 'local', executar });
+  const por = Object.fromEntries(r.map((x) => [x.id, x.frase]));
+  assert.equal(por.aviso, 'ERROR: syntax error at or near "tabela" (SQLSTATE 42601)');
+  assert.equal(por.erroPrimeiro, 'Error: não achei o arquivo');
+  assert.equal(por.semErro, 'N testes falharam de M');
+  assert.equal(por.palavraSolta, 'terror de verdade');
+});

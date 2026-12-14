@@ -38,6 +38,14 @@ function primeiraLinha(texto) {
   return String(texto ?? '').split(/\r?\n/).map((l) => l.trim()).find(Boolean) ?? '';
 }
 
+// A frase de uma prova que falhou: a primeira linha de erro (ERROR/Error/erro, ou SQLSTATE), porque avisos e logs
+// costumam vir antes do erro de verdade. Sem linha de erro, vale a primeira linha.
+const LINHA_DE_ERRO = /^\[?(error|erro)\b|sqlstate/i;
+function fraseDaFalha(texto) {
+  const linhas = String(texto ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return linhas.find((l) => LINHA_DE_ERRO.test(l)) ?? linhas[0] ?? '';
+}
+
 /**
  * Roda as provas de um perfil, respeitando `dependeDe` e `seFalhar`.
  * @param {Array<{ id: string, titulo: string, comando: string[], seFalhar: 'vermelho'|'amarelo', perfil: string, dependeDe?: string[] }>} provas
@@ -65,7 +73,7 @@ export function rodarProvas(provas, { perfil, executar = executarComando }) {
         } else if (r.codigo === 0) {
           res = { id: p.id, titulo: p.titulo, perfil: p.perfil, cor: 'verde', frase: 'ok' };
         } else {
-          res = { id: p.id, titulo: p.titulo, perfil: p.perfil, cor: p.seFalhar === 'amarelo' ? 'amarelo' : 'vermelho', frase: primeiraLinha(r.saida) || 'falhou' };
+          res = { id: p.id, titulo: p.titulo, perfil: p.perfil, cor: p.seFalhar === 'amarelo' ? 'amarelo' : 'vermelho', frase: fraseDaFalha(r.saida) || 'falhou' };
         }
       }
     }
