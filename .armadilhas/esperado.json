@@ -14,7 +14,7 @@
       "perfil": "ci-banco",
       "prova": "isolamento",
       "frase": "Bucket \"anexos\" é público",
-      "fraseVerificada": false,
+      "fraseVerificada": true,
       "nota": "Texto da descoberta visto contra um Postgres descartável; falta o CI."
     },
     "13": {
@@ -59,7 +59,7 @@
       "perfil": "ci-banco",
       "prova": "isolamento",
       "frase": "sem RLS ligada",
-      "fraseVerificada": false,
+      "fraseVerificada": true,
       "nota": "A frase do semáforo só conta testes que falharam; a conferência procura o trecho no relatório de testes. Texto da descoberta visto contra um Postgres descartável; falta o CI."
     },
     "03": {
@@ -67,7 +67,7 @@
       "perfil": "ci-banco",
       "prova": "isolamento",
       "frase": "VAZAMENTO: o dono de B tentou select em public.pedidos",
-      "fraseVerificada": false,
+      "fraseVerificada": true,
       "nota": "A descoberta do catálogo não olha políticas de public.pedidos; quem pega é o ataque pela API. O vazamento foi provado por SQL num Postgres descartável (dono de B passa a ver pedidos de A); o texto vem do código de ataques.ts."
     },
     "04": {
@@ -75,7 +75,7 @@
       "perfil": "ci-banco",
       "prova": "isolamento",
       "frase": "parece dinheiro e é do tipo numeric",
-      "fraseVerificada": false,
+      "fraseVerificada": true,
       "nota": "Texto da descoberta visto contra um Postgres descartável; falta o CI."
     },
     "05": {
@@ -114,8 +114,8 @@
       "perfil": "ci-banco",
       "prova": "migracoes",
       "frase": "syntax error",
-      "fraseVerificada": false,
-      "nota": "A frase do semáforo é a primeira linha da saída do 'supabase db reset', que não vimos aqui (sem Docker). A frase real do CI era um aviso (WARN) que vem antes do erro; o semáforo agora usa a primeira linha de erro, então a frase esperada passou a ser 'syntax error' (palpite até o próximo CI). O erro de SQL em si foi provado num Postgres descartável: erro 42601, syntax error at or near \"tabela\"."
+      "fraseVerificada": true,
+      "nota": "Frase confirmada no CI de 14/12/2026: ERROR: syntax error at or near \"tabela\" (SQLSTATE 42601). O semáforo usa a primeira linha de erro, porque o supabase db reset imprime um aviso (WARN) antes."
     }
   }
 }
