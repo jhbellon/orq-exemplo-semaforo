@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { copiarLimpo } from './copia-limpa.mjs';
 import { conferirConfigGlobal, conferirSintese, montarSettings, validarComandos, FERRAMENTAS_DE_LEITURA } from './travas-gemini.mjs';
@@ -129,7 +130,8 @@ export function chamarGemini({ raiz, modelo, pedido, minutos = 20, modo = 'ler',
     }
 
     const data = new Date().toISOString().replace(/[:.]/g, '-');
-    const estilo = path.join(os.tmpdir(), `gemini-${modelo}-${data}`);
+    // O sufixo aleatório evita que duas chamadas no mesmo milissegundo, com o mesmo modelo, escrevam no mesmo arquivo.
+    const estilo = path.join(os.tmpdir(), `gemini-${modelo}-${data}-${randomBytes(4).toString('hex')}`);
     if (!construir) {
       fs.writeFileSync(`${estilo}.md`, montarRelatorio({ leitura, stderr: r.stderr, avisosConfig: avisos, fora: contador.n }));
       return saida(0, { relatorio: `${estilo}.md` });
