@@ -113,9 +113,9 @@
       "patch": "09-migracao-com-erro.patch",
       "perfil": "ci-banco",
       "prova": "migracoes",
-      "frase": "Resetting local database",
+      "frase": "syntax error",
       "fraseVerificada": false,
-      "nota": "A frase do semáforo é a primeira linha da saída do 'supabase db reset', que não vimos aqui (sem Docker). 'Resetting local database' é palpite; se o CI mostrar outra frase, troque. O erro de SQL em si foi provado num Postgres descartável: erro 42601, syntax error at or near \"tabela\"."
+      "nota": "A frase do semáforo é a primeira linha da saída do 'supabase db reset', que não vimos aqui (sem Docker). A frase real do CI era um aviso (WARN) que vem antes do erro; o semáforo agora usa a primeira linha de erro, então a frase esperada passou a ser 'syntax error' (palpite até o próximo CI). O erro de SQL em si foi provado num Postgres descartável: erro 42601, syntax error at or near \"tabela\"."
     }
   }
 }
