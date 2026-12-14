@@ -1,0 +1,13 @@
+diff --git a/supabase/migrations/20261214000000_dominio_inicial.sql b/supabase/migrations/20261214000000_dominio_inicial.sql
+index 3f897f0..d2fd404 100644
+--- a/supabase/migrations/20261214000000_dominio_inicial.sql
++++ b/supabase/migrations/20261214000000_dominio_inicial.sql
+@@ -93,7 +93,7 @@ create policy pedidos_apagar on public.pedidos for delete to authenticated
+ 
+ -- Anexos: bucket privado; a primeira pasta do caminho é o id da organização. Quem é membro lê e sobe; só o dono troca e apaga.
+ -- O caminho não pode ter segmento `.` ou `..` (A/../B/x.pdf passaria na comparação da primeira pasta) nem ficar sem pasta.
+-insert into storage.buckets (id, name, public) values ('anexos', 'anexos', false) on conflict (id) do nothing;
++insert into storage.buckets (id, name, public) values ('anexos', 'anexos', true) on conflict (id) do nothing;
+ 
+ create policy anexos_ler on storage.objects for select to authenticated
+   using (bucket_id = 'anexos' and exists (

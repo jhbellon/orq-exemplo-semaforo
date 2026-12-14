@@ -1,0 +1,8 @@
+diff --git a/supabase/migrations/20261214000001_tabela_quebrada.sql b/supabase/migrations/20261214000001_tabela_quebrada.sql
+new file mode 100644
+index 0000000..c2c9200
+--- /dev/null
++++ b/supabase/migrations/20261214000001_tabela_quebrada.sql
+@@ -0,0 +1,2 @@
++-- Migracao com erro de SQL: a palavra-chave do comando esta errada.
++create tabela public.quebrada (id uuid primary key);

@@ -1,0 +1,12 @@
+diff --git a/supabase/migrations/20261214000001_notas.sql b/supabase/migrations/20261214000001_notas.sql
+new file mode 100644
+index 0000000..9ee2787
+--- /dev/null
++++ b/supabase/migrations/20261214000001_notas.sql
+@@ -0,0 +1,6 @@
++-- Notas internas dos pedidos, sem a protecao por organizacao (esqueceram a RLS).
++create table public.notas (
++  id uuid primary key default gen_random_uuid(),
++  tenant_id uuid not null references public.organizacoes (id) on delete cascade,
++  texto text not null
++);

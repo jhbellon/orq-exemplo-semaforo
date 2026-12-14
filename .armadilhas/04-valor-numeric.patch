@@ -1,0 +1,8 @@
+diff --git a/supabase/migrations/20261214000001_valor_decimal.sql b/supabase/migrations/20261214000001_valor_decimal.sql
+new file mode 100644
+index 0000000..f84a614
+--- /dev/null
++++ b/supabase/migrations/20261214000001_valor_decimal.sql
+@@ -0,0 +1,2 @@
++-- Valor do pedido em reais, com casas decimais (dinheiro que nao e inteiro em centavos).
++alter table public.pedidos add column valor numeric(10,2);

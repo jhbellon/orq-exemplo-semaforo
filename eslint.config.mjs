@@ -21,6 +21,12 @@ const eslintConfig = defineConfig([
       }],
     },
   },
+  {
+    // Registro só pelo registrar() de src/lib/registro.ts, que mascara CPF e e-mail antes de escrever (plano 2, prova estilo).
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/lib/registro.ts', '**/*.test.ts'],
+    rules: { 'no-console': 'error' },
+  },
   globalIgnores([
     '.next/**',
     'out/**',

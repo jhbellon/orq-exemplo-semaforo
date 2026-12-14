@@ -1,0 +1,184 @@
+{
+  "name": "Armadilhas",
+  "on": {
+    "workflow_dispatch": {}
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "jobs": {
+    "base": {
+      "name": "Base (sem armadilha, precisa ficar verde)",
+      "runs-on": "ubuntu-latest",
+      "permissions": {
+        "contents": "read"
+      },
+      "env": {
+        "SUPABASE_SERVICE_ROLE_KEY": "canario-ci-service-role-${{ github.run_id }}",
+        "ASAAS_API_KEY": "canario-ci-asaas-key-${{ github.run_id }}",
+        "ASAAS_WEBHOOK_TOKEN": "canario-ci-asaas-webhook-${{ github.run_id }}"
+      },
+      "steps": [
+        {
+          "name": "Baixar código com histórico inteiro",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "fetch-depth": 0
+          }
+        },
+        {
+          "name": "Instalar Node 24",
+          "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+          "with": {
+            "node-version": "24",
+            "cache": "npm"
+          }
+        },
+        {
+          "name": "Instalar dependências (lockfile congelado)",
+          "run": "npm ci"
+        },
+        {
+          "name": "Instalar gitleaks v8.30.1",
+          "run": "curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o /tmp/gitleaks.tar.gz && tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks && sudo mv /tmp/gitleaks /usr/local/bin/gitleaks"
+        },
+        {
+          "name": "Instalar navegador do Playwright",
+          "run": "npm exec --no -- playwright install --with-deps chromium"
+        },
+        {
+          "name": "Instalar Supabase CLI",
+          "uses": "supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13",
+          "with": {
+            "version": "latest"
+          }
+        },
+        {
+          "name": "Subir Supabase local",
+          "run": "supabase start"
+        },
+        {
+          "name": "Rodar provas local e ci-app, sem armadilha",
+          "run": "node ferramentas/semaforo.mjs --perfil ci-app --saida resultados-app.json"
+        },
+        {
+          "name": "Rodar provas ci-banco, sem armadilha",
+          "run": "node ferramentas/semaforo.mjs --perfil ci-banco --saida resultados-banco.json"
+        }
+      ]
+    },
+    "locais": {
+      "name": "Armadilha ${{ matrix.id }} (perfil local)",
+      "needs": [
+        "base"
+      ],
+      "runs-on": "ubuntu-latest",
+      "permissions": {
+        "contents": "read"
+      },
+      "strategy": {
+        "fail-fast": false,
+        "matrix": {
+          "id": [
+            "05",
+            "06",
+            "07",
+            "08",
+            "10",
+            "13"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "name": "Baixar código",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+        },
+        {
+          "name": "Instalar Node 24",
+          "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+          "with": {
+            "node-version": "24",
+            "cache": "npm"
+          }
+        },
+        {
+          "name": "Instalar dependências (lockfile congelado)",
+          "run": "npm ci"
+        },
+        {
+          "name": "Aplicar a armadilha, rodar o semáforo e conferir",
+          "run": "node ferramentas/rodar-armadilha.mjs ${{ matrix.id }}"
+        }
+      ]
+    },
+    "bancos": {
+      "name": "Armadilha ${{ matrix.id }} (perfil ci-banco)",
+      "needs": [
+        "base"
+      ],
+      "runs-on": "ubuntu-latest",
+      "permissions": {
+        "contents": "read"
+      },
+      "env": {
+        "SUPABASE_SERVICE_ROLE_KEY": "canario-ci-service-role-${{ github.run_id }}",
+        "ASAAS_API_KEY": "canario-ci-asaas-key-${{ github.run_id }}",
+        "ASAAS_WEBHOOK_TOKEN": "canario-ci-asaas-webhook-${{ github.run_id }}"
+      },
+      "strategy": {
+        "fail-fast": false,
+        "matrix": {
+          "id": [
+            "01a",
+            "01b",
+            "02",
+            "03",
+            "04",
+            "09",
+            "11",
+            "14",
+            "15"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "name": "Baixar código",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+        },
+        {
+          "name": "Instalar Node 24",
+          "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+          "with": {
+            "node-version": "24",
+            "cache": "npm"
+          }
+        },
+        {
+          "name": "Instalar dependências (lockfile congelado)",
+          "run": "npm ci"
+        },
+        {
+          "name": "Instalar navegador do Playwright",
+          "run": "npm exec --no -- playwright install --with-deps chromium"
+        },
+        {
+          "name": "Instalar Supabase CLI",
+          "uses": "supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13",
+          "with": {
+            "version": "latest"
+          }
+        },
+        {
+          "name": "Subir Supabase local",
+          "run": "supabase start"
+        },
+        {
+          "name": "Aplicar a armadilha, rodar o semáforo e conferir",
+          "run": "node ferramentas/rodar-armadilha.mjs ${{ matrix.id }}"
+        }
+      ]
+    }
+  }
+}
