@@ -1,0 +1,42 @@
+{
+  "name": "Diagnostico das ferramentas",
+  "on": {
+    "pull_request": {}
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "jobs": {
+    "diag": {
+      "runs-on": "ubuntu-latest",
+      "permissions": {
+        "contents": "read"
+      },
+      "steps": [
+        {
+          "name": "Baixar código com histórico inteiro",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "fetch-depth": 0
+          }
+        },
+        {
+          "name": "Instalar Node 24",
+          "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+          "with": {
+            "node-version": "24",
+            "cache": "npm"
+          }
+        },
+        {
+          "name": "Instalar dependências (lockfile congelado)",
+          "run": "npm ci"
+        },
+        {
+          "name": "Rodar a suíte das ferramentas 8 vezes e mostrar as falhas",
+          "run": "set +e\nfor i in 1 2 3 4 5 6 7 8; do\n  node --test --test-reporter=spec ferramentas/*.test.mjs > /tmp/rodada-$i.txt 2>&1\n  echo \"rodada $i: codigo $? | $(grep -E \"^ℹ (pass|fail)\" /tmp/rodada-$i.txt | tr \"\\n\" \" \")\"\n  if grep -q \"^ℹ fail [1-9]\" /tmp/rodada-$i.txt; then echo \"=== falhas da rodada $i ===\"; grep -n -B2 -A30 \"✖\" /tmp/rodada-$i.txt | head -150; fi\ndone\nexit 0"
+        }
+      ]
+    }
+  }
+}
