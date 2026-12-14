@@ -139,3 +139,17 @@ test('travas: config global ilegível (GEMINI.md é uma pasta) -> 3 com mensagem
   assert.match(r.problemas.join(' '), /configuração global do agy/);
   assert.ok(!fs.existsSync(marcaEm(t)));
 }));
+test('travas: duas chamadas no mesmo instante e com o mesmo modelo não dividem o arquivo do relatório', () => com(async (t, rel) => {
+  const real = Date.prototype.toISOString;
+  Date.prototype.toISOString = () => '2026-01-01T00:00:00.000Z';
+  try {
+    const a = t.chamar(t.falso({ linhas: [init(MODELO), final('resposta A')] }));
+    const b = t.chamar(t.falso({ linhas: [init(MODELO), final('resposta B')] }));
+    rel.push(a.relatorio, b.relatorio);
+    assert.equal(a.codigo, 0, a.problemas.join('|'));
+    assert.equal(b.codigo, 0, b.problemas.join('|'));
+    assert.notEqual(a.relatorio, b.relatorio);
+    assert.match(fs.readFileSync(a.relatorio, 'utf8'), /resposta A/);
+    assert.match(fs.readFileSync(b.relatorio, 'utf8'), /resposta B/);
+  } finally { Date.prototype.toISOString = real; }
+}));
